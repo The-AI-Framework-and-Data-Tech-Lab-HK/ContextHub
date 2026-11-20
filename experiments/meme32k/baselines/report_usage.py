@@ -71,7 +71,7 @@ def reconcile(folder, selected):
             if (
                 done
                 and row["system"] in ("md-flat", "llm-wiki")
-                and row["provider"] == "api.deepseek.com"
+                and row["requested_model"] in ("deepseek-flash", "deepseek-v4.1-flash")
             ):
                 feedback = tool_errors(json.loads((folder / row["wire"]).read_bytes()))
                 if feedback:

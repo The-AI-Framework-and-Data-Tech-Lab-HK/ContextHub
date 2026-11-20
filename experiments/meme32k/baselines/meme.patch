@@ -1,19 +1,19 @@
 diff --git a/code/agents/_model_utils.py b/code/agents/_model_utils.py
-index 45891ba..50a8c90 100644
+index 45891ba..a0a268c 100644
 --- a/code/agents/_model_utils.py
 +++ b/code/agents/_model_utils.py
 @@ -52,6 +52,9 @@ def make_openai_client(model: str, api_key: str = None):
      - Plain OpenAI model → default (no base_url, key=OPENAI_API_KEY)
      """
      from openai import OpenAI
-+    if model == "deepseek-flash":
++    if model in ("deepseek-flash", "deepseek-v4.1-flash"):
 +        from providers import memory_client
-+        return memory_client()
++        return memory_client(model)
      if is_openrouter_model(model):
          return OpenAI(
              api_key=api_key or os.environ.get("OPENROUTER_API_KEY"),
 diff --git a/code/agents/graphiti_memory.py b/code/agents/graphiti_memory.py
-index 03723ae..81f1faf 100644
+index 03723ae..3398900 100644
 --- a/code/agents/graphiti_memory.py
 +++ b/code/agents/graphiti_memory.py
 @@ -57,7 +57,10 @@ class GraphitiMemory(BaseMemorySystem):
@@ -21,9 +21,9 @@ index 03723ae..81f1faf 100644
 
          if internal_model:
 -            if internal_model.startswith("claude"):
-+            if internal_model == "deepseek-flash":
++            if internal_model in ("deepseek-flash", "deepseek-v4.1-flash"):
 +                from providers import graphiti_client
-+                self.client = Graphiti(neo4j_uri, neo4j_user, neo4j_password, llm_client=graphiti_client())
++                self.client = Graphiti(neo4j_uri, neo4j_user, neo4j_password, llm_client=graphiti_client(internal_model))
 +            elif internal_model.startswith("claude"):
                  from graphiti_core.llm_client.anthropic_client import AnthropicClient
                  from graphiti_core.llm_client.config import LLMConfig

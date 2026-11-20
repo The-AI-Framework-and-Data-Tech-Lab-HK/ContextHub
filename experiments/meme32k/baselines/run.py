@@ -28,7 +28,6 @@ SYSTEMS = {
 }
 ANSWER = "gpt-4.1-mini"
 JUDGE = "gpt-4o"
-INTERNAL = "deepseek-flash"
 URLS = {
     "deepseek": "https://api.deepseek.com",
     "openlux": "https://api.openlux.ai/v1",
@@ -77,8 +76,10 @@ def now():
     return datetime.now(ZoneInfo("Asia/Hong_Kong")).isoformat(timespec="seconds")
 
 
-def configure_keys(system, path):
-    needed = ["deepseek", "openlux"]
+def configure_keys(system, path, memory_provider):
+    needed = ["openlux"]
+    if memory_provider != "openlux":
+        needed.append(memory_provider)
     if system in ("mem0", "graphiti"):
         needed.append("openai")
     targets = json.loads(path.read_text())["targets"] if path else []
@@ -124,6 +125,8 @@ def load_cases(path, case):
 
 
 def main():
+    from providers import MEMORY_MODELS, ROUTES
+
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("system", choices=SYSTEMS)
     scope = p.add_mutually_exclusive_group(required=True)
@@ -131,6 +134,14 @@ def main():
     scope.add_argument(
         "--all", action="store_true", help="Run all 100 episodes for this system"
     )
+    p.add_argument(
+        "--exclude-case",
+        action="append",
+        default=[],
+        metavar="ID",
+        help="Omit a completed episode from --all (repeatable)",
+    )
+    p.add_argument("--memory-provider", choices=MEMORY_MODELS, default="deepseek")
     p.add_argument("--data", required=True, type=Path)
     p.add_argument(
         "--output", required=True, type=Path, help="Output root, grouped by system"
@@ -142,11 +153,20 @@ def main():
         help="Optional private ContextHub provider configuration",
     )
     args = p.parse_args()
+    if args.exclude_case and not args.all:
+        p.error("--exclude-case requires --all")
+    internal = MEMORY_MODELS[args.memory_provider]
     repo = args.meme.resolve()
     check_source(repo, MEME, "meme.patch")
     if args.system == "llm-wiki":
         check_source(repo / "code/.deps/claude-memory-compiler", WIKI, "wiki.patch")
     cases = load_cases(args.data, args.case)
+    for excluded in args.exclude_case:
+        if excluded not in cases:
+            p.error(f"Invalid or repeated excluded case: {excluded}")
+        del cases[excluded]
+    if not cases:
+        p.error("The selected case list is empty")
     out = args.output.resolve() / args.system
     out.mkdir(parents=True, exist_ok=True)
     # Official Graphiti reset clears a whole Neo4j instance. One worker per instance,
@@ -155,12 +175,13 @@ def main():
         repo / ".graphiti-run.lock" if args.system == "graphiti" else out / ".run.lock"
     ).open("a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    configure_keys(args.system, args.providers)
+    configure_keys(args.system, args.providers, args.memory_provider)
     sys.path.insert(0, str(repo / "code"))
     from eval.run_agent import create_agent, run_episode
     from eval.judge import LLMJudge, judge_episode
     from eval.budget_tracker import get_tracker
     from openai import OpenAI
+    from report_usage import report_case
     import baseline_usage
 
     baseline_usage.install()
@@ -176,9 +197,11 @@ def main():
         wiki=WIKI if args.system == "llm-wiki" else None,
         data_sha256=DATA_SHA,
         cases=list(cases),
-        memory=INTERNAL,
+        memory_provider=args.memory_provider,
+        memory_base_url=ROUTES[internal][0],
+        memory=internal,
         reasoning_effort="low",
-        answer=INTERNAL if args.system == "llm-wiki" else ANSWER,
+        answer=internal if args.system == "llm-wiki" else ANSWER,
         judge=JUDGE,
         embedding="text-embedding-3-small" if len(packages) > 1 else None,
         packages={k: metadata.version(k) for k in packages},
@@ -190,6 +213,7 @@ def main():
                 "meme.patch",
                 "accounting.patch",
                 "baseline_usage.py",
+                "report_usage.py",
                 "wiki.patch",
                 "compose.yaml",
             )
@@ -227,7 +251,7 @@ def main():
                 SYSTEMS[args.system],
                 ANSWER,
                 api_key="unused-explicit-answer-client",
-                internal_model=INTERNAL,
+                internal_model=internal,
                 **agent_kwargs,
             )
             tracker = get_tracker()
@@ -239,7 +263,7 @@ def main():
             result["config"] = {
                 "agent_type": SYSTEMS[args.system],
                 "agent_model": protocol["answer"],
-                "internal_model": INTERNAL,
+                "internal_model": internal,
             }
             result["usage_run_id"] = agent_run
             result["budget"] = tracker.snapshot()
@@ -265,6 +289,8 @@ def main():
                 "model_calls": judge.total_calls,
             }
             write_json(verdicts, verdict)
+        if not (folder / "usage-summary.json").exists():
+            report_case(folder)
         judged = json.loads(verdicts.read_text())
         for q in judged["after_answers"]:
             task = q["task_type"].split(" (")[0]

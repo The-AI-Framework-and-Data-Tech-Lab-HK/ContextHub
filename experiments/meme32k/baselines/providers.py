@@ -6,12 +6,16 @@ from pathlib import Path
 
 from openai import OpenAI
 
-MODEL = "deepseek-flash"
-URL = "https://api.deepseek.com"
+MEMORY_MODELS = {"deepseek": "deepseek-flash", "openlux": "deepseek-v4.1-flash"}
+ROUTES = {
+    "deepseek-flash": ("https://api.deepseek.com", "DEEPSEEK_API_KEY"),
+    "deepseek-v4.1-flash": ("https://api.openlux.ai/v1", "OPENLUX_API_KEY"),
+}
 
 
-def memory_client():
-    client = OpenAI(api_key=os.environ["DEEPSEEK_API_KEY"], base_url=URL)
+def memory_client(model):
+    url, key = ROUTES[model]
+    client = OpenAI(api_key=os.environ[key], base_url=url)
     client.chat.completions.create = partial(
         client.chat.completions.create, reasoning_effort="low"
     )
@@ -21,9 +25,15 @@ def memory_client():
 def mem0_memory(config):
     from mem0 import Memory
 
+    model = config["llm"]["config"]["model"]
+    url, key = ROUTES[model]
     config["llm"] = {
         "provider": "deepseek",
-        "config": {"model": MODEL, "deepseek_base_url": URL},
+        "config": {
+            "model": model,
+            "deepseek_base_url": url,
+            "api_key": os.environ[key],
+        },
     }
     # The package computes its default SQLite path once, at import time.
     history = Path(os.environ["MEM0_DIR"])
@@ -35,15 +45,16 @@ def mem0_memory(config):
     return memory
 
 
-def graphiti_client():
+def graphiti_client(model):
     from graphiti_core.llm_client.config import LLMConfig
     from graphiti_core.llm_client.openai_client import OpenAIClient
 
+    url, key = ROUTES[model]
     config = LLMConfig(
-        model=MODEL,
-        small_model=MODEL,
-        api_key=os.environ["DEEPSEEK_API_KEY"],
-        base_url=URL,
+        model=model,
+        small_model=model,
+        api_key=os.environ[key],
+        base_url=url,
     )
     from baseline_usage import logical_operation
 

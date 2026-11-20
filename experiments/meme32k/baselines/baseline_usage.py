@@ -96,7 +96,7 @@ def record_send(request):
     if stage == "question":
         if request.url.path.endswith("/embeddings"):
             stage = "query_embedding"
-        elif host == "api.openlux.ai":
+        elif body.get("model") == "gpt-4.1-mini":
             stage = "answer"
         else:
             stage = "retrieve_answer" if _run["system"] == "llm-wiki" else "retrieve"

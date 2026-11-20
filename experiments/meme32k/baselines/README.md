@@ -110,6 +110,21 @@ The ContextHub reference scored 5/7 on this episode. The runs overlapped on one
 machine. Checkpoint replay reproduced all four summaries offline. Separate local
 checks verified per-episode Mem0 history files.
 
+## OpenLux memory model and remaining episodes
+
+Use `--memory-provider openlux` to route internal generation to OpenLux
+`deepseek-v4.1-flash` with low reasoning effort. This route uses `OPENLUX_API_KEY`.
+Mem0 and Graphiti additionally use `OPENAI_API_KEY` for their native embeddings.
+The separate answer and judge roles use their existing OpenLux models.
+Each manifest identifies the selected provider, endpoint, model, episode IDs
+and script hashes. Each episode writes its reconciled token and question reports
+after scoring.
+
+For a 99-episode follow-up, use the smoke-run command above with
+`--all --exclude-case pl_001 --memory-provider openlux` and a fresh output root.
+Report this cohort separately when combining it with a previously scored episode
+that used the direct DeepSeek endpoint.
+
 ## Per-request token accounting
 
 The launcher records each outbound SDK send, including embeddings, before the SDK parses

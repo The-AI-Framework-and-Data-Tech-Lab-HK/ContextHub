@@ -17,6 +17,37 @@ from report_usage import reconcile, totals
 
 
 class RetryAccountingTest(unittest.TestCase):
+    def test_shared_openlux_host_preserves_question_stages(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            for system, model, stage in [
+                ("md-flat", "deepseek-v4.1-flash", "retrieve"),
+                ("md-flat", "gpt-4.1-mini", "answer"),
+                ("llm-wiki", "deepseek-v4.1-flash", "retrieve_answer"),
+            ]:
+                run = baseline_usage.start_run(folder, system, "pl_002", "agent")
+                baseline_usage.set_work("question", question_id="after:0")
+                request = httpx.Request(
+                    "POST",
+                    "https://api.openlux.ai/v1/chat/completions",
+                    headers={"x-stainless-retry-count": "0"},
+                    json={"model": model},
+                )
+                with baseline_usage.logical_operation("test") as state:
+                    state["application_attempt"] = 1
+                    with baseline_usage.record_send(request) as result:
+                        result.append(
+                            httpx.Response(
+                                200, json={"model": model, "usage": {"total_tokens": 5}}
+                            )
+                        )
+                record = json.loads(
+                    (folder / "usage" / run / "finished.jsonl").read_text()
+                )
+                self.assertEqual(
+                    (record["stage"], record["requested_model"]), (stage, model)
+                )
+
     def test_judge_rejection_sdk_retry_and_async_embedding(self):
         attempts = iter([429, "bad json", "{}"])
 
