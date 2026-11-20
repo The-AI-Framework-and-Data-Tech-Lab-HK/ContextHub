@@ -15,6 +15,8 @@ import sys
 from time import monotonic
 from zoneinfo import ZoneInfo
 
+from storage import write_json
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 MEME = "0271ad85389a963cbc4892a36391f868ba4d18d1"
@@ -66,12 +68,6 @@ def check_source(repo, commit, patch):
         )
 
 
-def write_json(path, value):
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n")
-    tmp.replace(path)
-
-
 def now():
     return datetime.now(ZoneInfo("Asia/Hong_Kong")).isoformat(timespec="seconds")
 
@@ -105,8 +101,11 @@ def configure_keys(system, path, memory_provider):
     os.environ["GRAPHITI_TELEMETRY_ENABLED"] = "false"
 
 
-def db_port(service, port):
-    cmd = ["docker", "compose", "-f", HERE / "compose.yaml", "port", service, str(port)]
+def db_port(service, port, project=None):
+    cmd = ["docker", "compose", "-f", HERE / "compose.yaml"]
+    if project:
+        cmd.extend(("-p", project))
+    cmd.extend(("port", service, str(port)))
     address = subprocess.check_output(cmd, text=True).strip()
     host, port = address.split(":")
     if host != "127.0.0.1":
@@ -142,6 +141,15 @@ def main():
         help="Omit a completed episode from --all (repeatable)",
     )
     p.add_argument("--memory-provider", choices=MEMORY_MODELS, default="deepseek")
+    p.add_argument(
+        "--isolated-case",
+        action="store_true",
+        help="Keep a single case's manifest and summary in its own directory",
+    )
+    p.add_argument(
+        "--graphiti-project",
+        help="Dedicated Docker Compose project for this Graphiti worker",
+    )
     p.add_argument("--data", required=True, type=Path)
     p.add_argument(
         "--output", required=True, type=Path, help="Output root, grouped by system"
@@ -155,6 +163,10 @@ def main():
     args = p.parse_args()
     if args.exclude_case and not args.all:
         p.error("--exclude-case requires --all")
+    if args.isolated_case and not args.case:
+        p.error("--isolated-case requires --case")
+    if args.graphiti_project and args.system != "graphiti":
+        p.error("--graphiti-project requires the graphiti baseline")
     internal = MEMORY_MODELS[args.memory_provider]
     repo = args.meme.resolve()
     check_source(repo, MEME, "meme.patch")
@@ -169,11 +181,22 @@ def main():
         p.error("The selected case list is empty")
     out = args.output.resolve() / args.system
     out.mkdir(parents=True, exist_ok=True)
+    checkpoint_dir = out / args.case if args.isolated_case else out
+    checkpoint_dir.mkdir(exist_ok=True)
     # Official Graphiti reset clears a whole Neo4j instance. One worker per instance,
     # including runs targeting different output directories in this checkout.
-    lock = (
-        repo / ".graphiti-run.lock" if args.system == "graphiti" else out / ".run.lock"
-    ).open("a")
+    port = None
+    if args.system == "graphiti":
+        port = db_port("neo4j", 7687, args.graphiti_project)
+        name = (
+            f".graphiti-run-{port}.lock"
+            if args.graphiti_project
+            else ".graphiti-run.lock"
+        )
+        lock_path = repo / name
+    else:
+        lock_path = checkpoint_dir / ".run.lock"
+    lock = lock_path.open("a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     configure_keys(args.system, args.providers, args.memory_provider)
     sys.path.insert(0, str(repo / "code"))
@@ -213,13 +236,14 @@ def main():
                 "meme.patch",
                 "accounting.patch",
                 "baseline_usage.py",
+                "storage.py",
                 "report_usage.py",
                 "wiki.patch",
                 "compose.yaml",
             )
         },
     )
-    manifest = out / "manifest.json"
+    manifest = checkpoint_dir / "manifest.json"
     if manifest.exists():
         if json.loads(manifest.read_text())["protocol"] != protocol:
             raise ValueError("Run configuration changed. Use a new output directory.")
@@ -244,7 +268,7 @@ def main():
                 )
             agent_kwargs = {}
             if args.system == "graphiti":
-                agent_kwargs["neo4j_uri"] = f"bolt://127.0.0.1:{db_port('neo4j', 7687)}"
+                agent_kwargs["neo4j_uri"] = f"bolt://127.0.0.1:{port}"
             # run_episode supplies the real answer client. The factory also constructs
             # an unused default client for MD-flat, which requires a nonempty SDK key.
             agent = create_agent(
@@ -315,7 +339,7 @@ def main():
         "task_mean": sum(passed[t] / tasks[t] for t in tasks) / len(tasks),
         "tasks": {t: {"passed": passed[t], "total": n} for t, n in tasks.items()},
     }
-    write_json(out / "summary.json", summary)
+    write_json(checkpoint_dir / "summary.json", summary)
     print(json.dumps(summary, indent=2))
 
 

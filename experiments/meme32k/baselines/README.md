@@ -165,3 +165,35 @@ is shared by the questions in its phase. The Wiki's native combined retrieval an
 answer uses `retrieve_answer`. For the other systems, query embeddings, model-assisted
 retrieval and the final answer have separate stages when applicable. The agent
 checkpoint retains session memory snapshots, including the two test boundaries.
+
+
+## Official DeepSeek 99-episode follow-up
+
+Use `batch.py` to run the four baselines on the same 99 cases with the direct
+DeepSeek API. The official model ID is `deepseek-flash` and currently serves
+V4.1 Flash 1017. Graphiti uses its native Responses API schema. Supply the root
+of an already verified metered `pl_001` run through `--prior`. The batch reports
+the 99 fresh episodes separately and includes a 100-case summary when a cohort
+is verified. An optional `--index` registers each finished 100-case result.
+
+```bash
+outputs/meme32k-envs/files/bin/python -u experiments/meme32k/baselines/batch.py \
+  --data path/to/meme_filler32k.json --meme outputs/meme32k-upstream \
+  --envs outputs/meme32k-envs --providers model_providers.local.json \
+  --prior outputs/meme32k-baselines-pl001-metered-r1 \
+  --output outputs/meme32k-baselines-deepseek-99
+```
+
+The batch writes `report.md` and `progress.json` after each case. Each worker has
+its own episode directory. Optional extra Graphiti workers need separate Compose
+projects with healthy Neo4j instances. Graphiti's native reset deletes the data
+of its instance. Workers in other baselines can run concurrently with
+`--workers`; Mem0 creates a fresh collection for each agent.
+
+The wire archive saves the request before the send and saves the receipt
+atomically before the completion event. Session snapshots, answers and
+judgments are appended to each attempt's `checkpoints.jsonl` as they arrive.
+Repeat the same command to reuse completed episode or judge checkpoints.
+If an episode's memory construction was interrupted, the next attempt builds
+fresh memory and retains the earlier snapshots, responses and usage by attempt.
+A started send without a saved provider receipt has unknown usage.

@@ -48,6 +48,47 @@ class RetryAccountingTest(unittest.TestCase):
                     (record["stage"], record["requested_model"]), (stage, model)
                 )
 
+    def test_interruption_recovers_atomic_wire_receipt(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            run = baseline_usage.start_run(folder, "md-flat", "pl_002", "agent")
+            baseline_usage.set_work("question", question_id="after:0")
+            request = httpx.Request(
+                "POST",
+                "https://api.deepseek.com/chat/completions",
+                headers={"x-stainless-retry-count": "0"},
+                json={"model": "deepseek-flash"},
+            )
+            run_dir = folder / "usage" / run
+            with baseline_usage.logical_operation("test") as state:
+                state["application_attempt"] = 1
+                with baseline_usage.record_send(request) as result:
+                    start = json.loads((run_dir / "started.jsonl").read_text())
+                    wire = run_dir / start["wire"]
+                    self.assertEqual(
+                        json.loads(wire.read_text())["request"],
+                        {"model": "deepseek-flash"},
+                    )
+                    self.assertEqual(
+                        reconcile(folder, set())[0]["usage_status"],
+                        "unknown_after_interruption",
+                    )
+                    result.append(
+                        httpx.Response(
+                            200,
+                            json={
+                                "model": "deepseek-flash",
+                                "usage": {"total_tokens": 11},
+                            },
+                        )
+                    )
+            (run_dir / "finished.jsonl").write_bytes(b'{"send_id":')
+            (recovered,) = reconcile(folder, {run})
+            self.assertEqual(recovered["usage"]["total_tokens"], 11)
+            self.assertEqual(recovered["status_code"], 200)
+            self.assertTrue(recovered["selected_run"])
+            self.assertTrue(recovered["accepted"])
+
     def test_judge_rejection_sdk_retry_and_async_embedding(self):
         attempts = iter([429, "bad json", "{}"])
 

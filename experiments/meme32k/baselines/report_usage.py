@@ -7,7 +7,7 @@ from operator import itemgetter
 import json
 from pathlib import Path
 
-from run import write_json
+from storage import write_json
 
 FIELDS = (
     "input_tokens",
@@ -19,8 +19,12 @@ FIELDS = (
 
 
 def records(path):
-    with path.open() as stream:
-        return [json.loads(line) for line in stream]
+    # A killed writer can leave a partial final line. The wire file is atomic.
+    return [
+        json.loads(line)
+        for line in path.read_bytes().splitlines(keepends=True)
+        if line.endswith(b"\n")
+    ]
 
 
 def tool_errors(wire):
@@ -55,6 +59,10 @@ def reconcile(folder, selected):
         )
         for start in starts:
             done = finished.pop(start["send_id"], None)
+            if not done and "wire" in start:
+                # A response can reach disk before its JSONL index is appended.
+                entry = json.loads((run / start["wire"]).read_bytes())
+                done = entry.get("receipt")
             row = (
                 done
                 if done
@@ -64,7 +72,7 @@ def reconcile(folder, selected):
             row["selected_run"] = run.name in selected
             row["accepted"] = op["accepted_send_id"] == row["send_id"] if op else None
             row["operation_error"] = op["error"] if op else None
-            if done:
+            if "wire" in row:
                 row["wire"] = str((run / row["wire"]).relative_to(folder))
                 if not (folder / row["wire"]).is_file():
                     raise ValueError(f"Missing response archive for {row['send_id']}")

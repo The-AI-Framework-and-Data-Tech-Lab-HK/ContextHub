@@ -6,11 +6,14 @@ from datetime import datetime, timezone
 from functools import wraps
 import hashlib
 import json
+import os
 import threading
 from time import monotonic
 from uuid import uuid4
 
 from openai._base_client import AsyncAPIClient, SyncAPIClient
+
+from storage import write_json
 
 # One agent operates on one session/question at a time. Mem0 also uses worker
 # threads that do not copy contextvars. Concurrent judges have their own scope.
@@ -38,6 +41,15 @@ def set_work(stage, **identity):
 def append_event(name, row):
     with _lock, (_directory / name).open("a", encoding="utf-8") as stream:
         stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def checkpoint(kind, value):
+    append_event(
+        "checkpoints.jsonl",
+        {**_run, **(_judge_work.get() or _work), "kind": kind, "value": value},
+    )
 
 
 @contextmanager
@@ -53,18 +65,26 @@ def logical_operation(name):
     finally:
         _operation.reset(token)
         if state["application_attempt"]:
-            append_event("operations.jsonl", {
-                "call_id": state["call_id"], "error": error,
-                "accepted_send_id": None if error else state.get("last_send_id"),
-            })
+            append_event(
+                "operations.jsonl",
+                {
+                    "call_id": state["call_id"],
+                    "error": error,
+                    "accepted_send_id": None if error else state.get("last_send_id"),
+                },
+            )
 
 
 def judge_question(key, fn):
     phase, index = key
-    token = _judge_work.set({"stage": "judge", "phase": phase, "question_id": f"{phase}:{index}"})
+    token = _judge_work.set(
+        {"stage": "judge", "phase": phase, "question_id": f"{phase}:{index}"}
+    )
     try:
         with logical_operation("official_judge"):
-            return fn()
+            result = fn()
+            checkpoint("judgment", result)
+            return result
     finally:
         _judge_work.reset(token)
 
@@ -79,7 +99,9 @@ def normalize(raw):
         "input_tokens": first(raw.get("input_tokens"), raw.get("prompt_tokens")),
         "output_tokens": first(raw.get("output_tokens"), raw.get("completion_tokens")),
         "total_tokens": raw.get("total_tokens"),
-        "cached_input_tokens": first(inp.get("cached_tokens"), raw.get("prompt_cache_hit_tokens")),
+        "cached_input_tokens": first(
+            inp.get("cached_tokens"), raw.get("prompt_cache_hit_tokens")
+        ),
         "reasoning_tokens": out.get("reasoning_tokens"),
     }
 
@@ -103,17 +125,31 @@ def record_send(request):
     sdk_retry = int(request.headers["x-stainless-retry-count"])
     app_try = logical["application_attempt"]
     row = {
-        **_run, **work, "stage": stage, "provider": host, "endpoint": request.url.path,
-        "requested_model": body.get("model"), "call_id": logical["call_id"],
-        "operation": logical["operation"], "send_id": send_id,
-        "application_attempt": app_try, "sdk_attempt": sdk_retry + 1,
-        "attempt_kind": "sdk_retry" if sdk_retry else "application_retry" if app_try > 1 else "first",
+        **_run,
+        **work,
+        "stage": stage,
+        "provider": host,
+        "endpoint": request.url.path,
+        "requested_model": body.get("model"),
+        "call_id": logical["call_id"],
+        "operation": logical["operation"],
+        "send_id": send_id,
+        "application_attempt": app_try,
+        "sdk_attempt": sdk_retry + 1,
+        "attempt_kind": "sdk_retry"
+        if sdk_retry
+        else "application_retry"
+        if app_try > 1
+        else "first",
         "started_at": datetime.now(timezone.utc).isoformat(),
         "input_sha256": hashlib.sha256(request.content).hexdigest(),
+        "wire": f"wire/{send_id}.json",
     }
     started = monotonic()
     archive = {"request": body}
     response_holder = []
+    wire_path = _directory / row["wire"]
+    write_json(wire_path, archive, indent=None)
     append_event("started.jsonl", row)
     try:
         yield response_holder
@@ -139,10 +175,15 @@ def record_send(request):
         row["response_id"] = data.get("id")
         raw = data.get("usage") or {}
         row["usage"] = normalize(raw)
-        row["usage_status"] = ("missing" if not raw else
-                               "input_only" if row["usage"]["output_tokens"] is None else "reported")
-        row["wire"] = f"wire/{send_id}.json"
-        (_directory / row["wire"]).write_text(json.dumps(archive, ensure_ascii=False))
+        row["usage_status"] = (
+            "missing"
+            if not raw
+            else "input_only"
+            if row["usage"]["output_tokens"] is None
+            else "reported"
+        )
+        archive["receipt"] = row
+        write_json(wire_path, archive, indent=None)
         append_event("finished.jsonl", row)
 
 
