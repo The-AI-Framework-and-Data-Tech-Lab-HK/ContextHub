@@ -109,3 +109,44 @@ These are operational smoke results for one personal-life episode.
 The ContextHub reference scored 5/7 on this episode. The runs overlapped on one
 machine. Checkpoint replay reproduced all four summaries offline. Separate local
 checks verified per-episode Mem0 history files.
+
+## Per-request token accounting
+
+The launcher records each outbound SDK send, including embeddings, before the SDK parses
+the response. Each system and case has its own `usage/` directory. Agent and judge
+checkpoints identify the runs used for the official result with `usage_run_id`. Restarted
+runs retain earlier attempts there. A run's `started.jsonl`, `finished.jsonl` and
+`operations.jsonl` link through send and logical call IDs. Each finished row links to the
+request JSON and raw provider response in `wire/`. Request headers and API keys are excluded.
+
+After a live run, reconcile its saved outputs offline, for example:
+
+```bash
+python3 experiments/meme32k/baselines/report_usage.py outputs/meme32k-baselines-smoke/*/pl_001
+```
+
+The report creates three files inside each case directory.
+
+| File | Contents |
+| --- | --- |
+| `execution-attempts.jsonl` | One row per send, including HTTP and transport errors, elapsed time, requested and returned model, request/response IDs when supplied, original wire path, selected run and acceptance. |
+| `question-results.json` | Before/after question ID, task, gold, retrieved context, answer, elapsed answer time, judge reason, official item result and token counts by stage, model and attempt kind. Local ER checks use no API tokens. The official scorer skips the before ER question. A separate field records its local diagnostic. |
+| `usage-summary.json` | All sends, selected and unused runs, accepted sends, first sends and retries, stage/model totals, per-session usage, and separate shared and question totals. |
+
+`attempt_kind` distinguishes the first send, SDK transport/HTTP retries, and
+application retries by Graphiti or the official judge. A successful retry can be the
+accepted send. Consecutive file-tool turns perform distinct work and count as first
+sends. The offline report separately flags turns that received an explicit tool error,
+such as invalid arguments or a missing file. Those sends are already included in the totals.
+`accepted` means the SDK, or the enclosing Graphiti generation or judge check,
+returned that send's result. Correctness is recorded separately. Interrupted calls
+can have unknown acceptance or usage. Provider-reported cached input and reasoning
+are subsets of input and output respectively. Each subtotal includes missing-field
+counts. An embedding response may report input and total only. Unknown usage stays
+unknown. The report does not estimate the tokens of a failed send.
+
+A shared ingest call carries a session index and source session ID. Wiki compilation
+is shared by the questions in its phase. The Wiki's native combined retrieval and
+answer uses `retrieve_answer`. For the other systems, query embeddings, model-assisted
+retrieval and the final answer have separate stages when applicable. The agent
+checkpoint retains session memory snapshots, including the two test boundaries.

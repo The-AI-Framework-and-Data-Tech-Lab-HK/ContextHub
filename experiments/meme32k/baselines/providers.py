@@ -45,7 +45,14 @@ def graphiti_client():
         api_key=os.environ["DEEPSEEK_API_KEY"],
         base_url=URL,
     )
-    llm = OpenAIClient(config)
+    from baseline_usage import logical_operation
+
+    class MeteredClient(OpenAIClient):
+        async def generate_response(self, *args, **kwargs):
+            with logical_operation(kwargs.get("prompt_name") or "graphiti_generate"):
+                return await super().generate_response(*args, **kwargs)
+
+    llm = MeteredClient(config)
     llm.client.responses.parse = partial(
         llm.client.responses.parse, reasoning={"effort": "low"}
     )

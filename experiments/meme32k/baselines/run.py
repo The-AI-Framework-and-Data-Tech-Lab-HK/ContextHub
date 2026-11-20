@@ -43,6 +43,9 @@ def git(repo, *cmd):
 def check_source(repo, commit, patch):
     if git(repo, "rev-parse", "HEAD").decode().strip() != commit:
         raise ValueError(f"Unexpected revision of {repo}. Run setup.sh.")
+    expected = (HERE / patch).read_bytes()
+    if patch == "meme.patch":
+        expected += (HERE / "accounting.patch").read_bytes()
     if (
         git(
             repo,
@@ -57,7 +60,7 @@ def check_source(repo, commit, patch):
             "--",
             "scripts" if patch == "wiki.patch" else "code",
         )
-        != (HERE / patch).read_bytes()
+        != expected
     ):
         raise ValueError(
             f"Expected the source changes in {patch}. Run setup.sh in a fresh checkout."
@@ -158,6 +161,9 @@ def main():
     from eval.judge import LLMJudge, judge_episode
     from eval.budget_tracker import get_tracker
     from openai import OpenAI
+    import baseline_usage
+
+    baseline_usage.install()
 
     packages = ["openai"]
     if args.system == "mem0":
@@ -182,6 +188,8 @@ def main():
                 "run.py",
                 "providers.py",
                 "meme.patch",
+                "accounting.patch",
+                "baseline_usage.py",
                 "wiki.patch",
                 "compose.yaml",
             )
@@ -201,6 +209,7 @@ def main():
         folder.mkdir(exist_ok=True)
         answers, verdicts = folder / "agent.json", folder / "judge.json"
         if not answers.exists():
+            agent_run = baseline_usage.start_run(folder, args.system, case, "agent")
             started = monotonic()
             os.environ["MEM0_DIR"] = str(folder / "mem0")
             os.environ["TOOL_CALL_LOG_PATH"] = str(folder / "wiki-tools.jsonl")
@@ -232,6 +241,7 @@ def main():
                 "agent_model": protocol["answer"],
                 "internal_model": INTERNAL,
             }
+            result["usage_run_id"] = agent_run
             result["budget"] = tracker.snapshot()
             result["elapsed_seconds"] = monotonic() - started
             for phase in ("before", "after"):
@@ -244,10 +254,12 @@ def main():
             if hasattr(agent, "close"):
                 agent.close()
         if not verdicts.exists():
+            judge_run = baseline_usage.start_run(folder, args.system, case, "judge")
             judge = LLMJudge(client, model=JUDGE)
             verdict = judge_episode(
                 json.loads(answers.read_text()), judge, max_workers=2
             )
+            verdict["usage_run_id"] = judge_run
             verdict["judge_config"] = {
                 "judge_model": JUDGE,
                 "model_calls": judge.total_calls,

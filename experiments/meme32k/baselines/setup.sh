@@ -26,6 +26,9 @@ checkout() {
 }
 checkout https://github.com/SeokwonJung-Jay/MEME-public.git "$repo" \
     0271ad85389a963cbc4892a36391f868ba4d18d1 "$here/meme.patch"
+if ! git -C "$repo" apply --reverse --check "$here/accounting.patch" 2>/dev/null; then
+    git -C "$repo" apply "$here/accounting.patch"
+fi
 checkout https://github.com/coleam00/claude-memory-compiler.git "$wiki" \
     54eddd709e83d3be244e9c56c9fc3a6cf375d534 "$here/wiki.patch"
 
