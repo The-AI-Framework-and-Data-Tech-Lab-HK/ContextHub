@@ -1,0 +1,156 @@
+diff --git a/scripts/compile.py b/scripts/compile.py
+index 43baad6..5d65f06 100644
+--- a/scripts/compile.py
++++ b/scripts/compile.py
+@@ -32,18 +32,12 @@ from utils import (
+ ROOT_DIR = Path(__file__).resolve().parent.parent
+
+
+-async def compile_daily_log(log_path: Path, state: dict) -> float:
++async def compile_daily_log(log_path: Path, state: dict, *, model: str) -> float:
+     """Compile a single daily log into knowledge articles.
+
+     Returns the API cost of the compilation.
+     """
+-    from claude_agent_sdk import (
+-        AssistantMessage,
+-        ClaudeAgentOptions,
+-        ResultMessage,
+-        TextBlock,
+-        query,
+-    )
++    from agents.openai_tool_agent import run_tool_agent
+
+     log_content = log_path.read_text(encoding="utf-8")
+     schema = AGENTS_FILE.read_text(encoding="utf-8")
+@@ -128,27 +122,7 @@ Read the daily log above and compile it into wiki articles following the schema
+
+     cost = 0.0
+
+-    try:
+-        async for message in query(
+-            prompt=prompt,
+-            options=ClaudeAgentOptions(
+-                cwd=str(ROOT_DIR),
+-                system_prompt={"type": "preset", "preset": "claude_code"},
+-                allowed_tools=["Read", "Write", "Edit", "Glob", "Grep"],
+-                permission_mode="acceptEdits",
+-                max_turns=30,
+-            ),
+-        ):
+-            if isinstance(message, AssistantMessage):
+-                for block in message.content:
+-                    if isinstance(block, TextBlock):
+-                        pass  # compilation output - LLM writes files directly
+-            elif isinstance(message, ResultMessage):
+-                cost = message.total_cost_usd or 0.0
+-                print(f"  Cost: ${cost:.4f}")
+-    except Exception as e:
+-        print(f"  Error: {e}")
+-        return 0.0
++    run_tool_agent(prompt, ROOT_DIR, model=model, max_turns=30, log_tag="compile")
+
+     # Update state
+     rel_path = log_path.name
+diff --git a/scripts/flush.py b/scripts/flush.py
+index 3cb25c4..e6ddd73 100644
+--- a/scripts/flush.py
++++ b/scripts/flush.py
+@@ -72,15 +72,9 @@ def append_to_daily_log(content: str, section: str = "Session") -> None:
+         f.write(entry)
+
+
+-async def run_flush(context: str) -> str:
++async def run_flush(context: str, *, model: str) -> str:
+     """Use Claude Agent SDK to extract important knowledge from conversation context."""
+-    from claude_agent_sdk import (
+-        AssistantMessage,
+-        ClaudeAgentOptions,
+-        ResultMessage,
+-        TextBlock,
+-        query,
+-    )
++    from agents.openai_tool_agent import run_tool_agent
+
+     prompt = f"""Review the conversation context below and respond with a concise summary
+ of important items that should be preserved in the daily log.
+@@ -114,29 +108,7 @@ respond with exactly: FLUSH_OK
+
+ {context}"""
+
+-    response = ""
+-
+-    try:
+-        async for message in query(
+-            prompt=prompt,
+-            options=ClaudeAgentOptions(
+-                cwd=str(ROOT),
+-                allowed_tools=[],
+-                max_turns=2,
+-            ),
+-        ):
+-            if isinstance(message, AssistantMessage):
+-                for block in message.content:
+-                    if isinstance(block, TextBlock):
+-                        response += block.text
+-            elif isinstance(message, ResultMessage):
+-                pass
+-    except Exception as e:
+-        import traceback
+-        logging.error("Agent SDK error: %s\n%s", e, traceback.format_exc())
+-        response = f"FLUSH_ERROR: {type(e).__name__}: {e}"
+-
+-    return response
++    return run_tool_agent(prompt, ROOT, model=model, tools=[], max_turns=2, log_tag="flush")
+
+
+ COMPILE_AFTER_HOUR = 18  # 6 PM local time
+diff --git a/scripts/query.py b/scripts/query.py
+index fe82ab6..fb26ccb 100644
+--- a/scripts/query.py
++++ b/scripts/query.py
+@@ -22,15 +22,9 @@ from utils import load_state, read_all_wiki_content, save_state
+ ROOT_DIR = Path(__file__).resolve().parent.parent
+
+
+-async def run_query(question: str, file_back: bool = False) -> str:
++async def run_query(question: str, file_back: bool = False, *, model: str) -> str:
+     """Query the knowledge base and optionally file the answer back."""
+-    from claude_agent_sdk import (
+-        AssistantMessage,
+-        ClaudeAgentOptions,
+-        ResultMessage,
+-        TextBlock,
+-        query,
+-    )
++    from agents.openai_tool_agent import READ_ONLY_TOOLS, run_tool_agent
+
+     wiki_content = read_all_wiki_content()
+
+@@ -82,25 +76,7 @@ consulting the knowledge base below.
+     answer = ""
+     cost = 0.0
+
+-    try:
+-        async for message in query(
+-            prompt=prompt,
+-            options=ClaudeAgentOptions(
+-                cwd=str(ROOT_DIR),
+-                system_prompt={"type": "preset", "preset": "claude_code"},
+-                allowed_tools=tools,
+-                permission_mode="acceptEdits",
+-                max_turns=15,
+-            ),
+-        ):
+-            if isinstance(message, AssistantMessage):
+-                for block in message.content:
+-                    if isinstance(block, TextBlock):
+-                        answer += block.text
+-            elif isinstance(message, ResultMessage):
+-                cost = message.total_cost_usd or 0.0
+-    except Exception as e:
+-        answer = f"Error querying knowledge base: {e}"
++    answer = run_tool_agent(prompt, ROOT_DIR, model=model, tools=READ_ONLY_TOOLS, max_turns=15, log_tag="query")
+
+     # Update state
+     state = load_state()

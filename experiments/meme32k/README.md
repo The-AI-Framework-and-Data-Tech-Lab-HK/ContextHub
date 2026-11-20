@@ -4,6 +4,9 @@ Run these commands from the repository root. This guide uses only tracked code,
 your own API credentials, a fresh PostgreSQL database, and the public benchmark.
 No previous `outputs/` directory or experiment database is required.
 
+For the external Table 2 systems with DeepSeek V4.1 Flash, see the
+[Mem0, Graphiti, LLM-Wiki and MD-flat runner](baselines/README.md).
+
 ## Choose the version
 
 - `codex/memory-research`: current implementation, including joint extraction and

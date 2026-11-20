@@ -1,0 +1,23 @@
+# Graphiti's upstream reset deletes every node. Give this experiment its own
+# Neo4j instance and ask Docker for an unused loopback port for each service.
+name: meme32k-deepseek-baselines
+services:
+  neo4j:
+    image: neo4j:5.26.12-community
+    environment:
+      NEO4J_AUTH: neo4j/mempass123
+      NEO4J_PLUGINS: '["apoc"]'
+      NEO4J_server_memory_heap_initial__size: 512m
+      NEO4J_server_memory_heap_max__size: 1g
+      NEO4J_server_memory_pagecache_size: 512m
+    ports:
+      - "127.0.0.1::7687"
+    healthcheck:
+      test: ["CMD", "cypher-shell", "-u", "neo4j", "-p", "mempass123", "RETURN 1"]
+      interval: 5s
+      timeout: 10s
+      retries: 36
+  qdrant:
+    image: qdrant/qdrant:v1.17.0
+    ports:
+      - "127.0.0.1::6333"
