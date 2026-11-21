@@ -13,7 +13,7 @@ from openai import AsyncOpenAI, OpenAI
 from openai._base_client import AsyncAPIClient, SyncAPIClient
 
 import baseline_usage
-from report_usage import reconcile, totals
+from report_usage import reconcile, report_case, totals
 
 
 class RetryAccountingTest(unittest.TestCase):
@@ -72,6 +72,26 @@ class RetryAccountingTest(unittest.TestCase):
                     self.assertEqual(
                         reconcile(folder, set())[0]["usage_status"],
                         "unknown_after_interruption",
+                    )
+                    (folder / "agent.json").write_text(
+                        json.dumps({"usage_run_id": "agent-completed"})
+                    )
+                    (folder / "judge.json").write_text(
+                        json.dumps(
+                            {
+                                "usage_run_id": "judge-completed",
+                                "before_answers": [],
+                                "after_answers": [],
+                            }
+                        )
+                    )
+                    summary = report_case(folder)
+                    self.assertEqual(
+                        summary["unused_runs"]["missing"]["total_tokens"], 1
+                    )
+                    self.assertIn(
+                        "api.deepseek.com/deepseek-flash/retrieve",
+                        summary["by_provider_model_stage"],
                     )
                     result.append(
                         httpx.Response(

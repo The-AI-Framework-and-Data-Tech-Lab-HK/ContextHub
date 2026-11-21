@@ -148,9 +148,8 @@ def report_case(folder):
             by_question[r["question_id"]].append(r)
 
     def by_model(r):
-        return (
-            f"{r['provider']}/{r['actual_model'] or r['requested_model']}/{r['stage']}"
-        )
+        model = r.get("actual_model") or r["requested_model"]
+        return f"{r['provider']}/{model}/{r['stage']}"
 
     by_stage = itemgetter("stage")
     by_kind = itemgetter("attempt_kind")
