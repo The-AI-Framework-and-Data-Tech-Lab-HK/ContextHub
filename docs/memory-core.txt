@@ -8,9 +8,7 @@ and forgetting decisions, condition binding, invalidation, repair, retrieval, an
 context assembly. The benchmark adapter handles data conversion, official answer
 templates, scoring, and experiment reports. The core does not read task types,
 gold answers, or benchmark graph labels.
-MemDerive also uses this core; its adapter converts event sources and delegates
-evaluation to the pinned official evaluator. Setup is documented in
-integrations/memderive/README.md. MEME setup and historical results are in
+MEME setup and historical results are in
 experiments/meme32k/README.md and docs/memory-research/MEME-32K-EXPERIMENTS.md.
 
 Extraction and maintenance
@@ -141,15 +139,13 @@ parameters; sharing the core does not imply identical scores across configuratio
 
 Interface changes
 -----------------
-The old /api/v1/knowledge/* endpoints, client.knowledge, and
-KNOWLEDGE_ENABLED/KNOWLEDGE_CONFIG_PATH settings have been removed from the public
-interface. Replace the settings with MEMORY_* above. MemoryService's former
-automatic maintenance path using injected discovery, detection, and extractor
-components has also been removed, without a compatibility layer.
-Historical experiments still use internal knowledge research components. The
-S2-S6 contract documents describe that separate implementation and its internal
-interfaces; they are not setup instructions for client.memory. Its event barrier
-is Alembic revision 012, following upstream's revision 011 for document chunks.
+MemoryService's former automatic maintenance path using injected discovery,
+detection, and extractor components has been replaced by contexthub.memory.
+Use the MEMORY_* settings above to enable managed memory.
+The earlier S3-S8 and Path A research implementations are archived locally;
+they are not dependencies of this core. Shared S2 execution records, retry and
+validation contracts remain in use. Managed memory initializes its own schema
+and does not require the archived maintenance-barrier Alembic revision 012.
 
 client.memory.add/list/promote still store, list, and share manually supplied
 content using the existing permissions flow. Memories managed through ingest live

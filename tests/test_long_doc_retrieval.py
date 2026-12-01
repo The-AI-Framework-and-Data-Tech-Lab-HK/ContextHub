@@ -1396,9 +1396,7 @@ async def test_global_passage_topk_with_shared_sections_masks_and_version_barrie
         async def fetch(self, sql, *args):
             if 'file_path IS NOT NULL' in sql: return [a, b, hidden]
             if 'SELECT id, version, l2_content' in sql:
-                return [dict(id=d['id'], version=d['version'], l2_content=None,
-                             status=d['status'], validity_status=d['validity_status'],
-                             unresolved=False) for d in [a, b]]
+                return [dict(id=d['id'],version=d['version'],l2_content=None) for d in [a,b]]
             rows = await super().fetch(sql,*args)
             if changed and 'SELECT id, version, status, validity_status' in sql:
                 return [{**r,'version':r['version']+1} if r['id']==a['id'] else r for r in rows]

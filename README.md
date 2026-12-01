@@ -346,7 +346,6 @@ The cheap-first, escalate-only-when-needed policy lives in core as a confidence 
 | Document | Description |
 |----------|-------------|
 | [Run MEME-32k from a fresh clone](experiments/meme32k/README.md) | Pinned baselines, Jev + DeepSeek configuration, setup, batch execution and recovery |
-| [Run MemDerive with ContextHub](integrations/memderive/README.md) | Shared memory core, session ingestion, event citations, and official Q1/Q2/Q3 evaluation |
 | [MEME-32k 100-case experiment index](docs/memory-research/MEME-32K-EXPERIMENTS.md) | Dates, changes, results, and reports for complete MEME-32k 100-case experiments |
 | [OpenClaw Integration Guide](docs/setup/openclaw-integration-guide.md) | Full 5-terminal setup for ContextHub + OpenClaw |
 | [Deep Agents + ContextHub Tutorial](docs/setup/deepagents-integration-guide.md) | Demo setup, model configuration, memory sharing, and document section reads |

@@ -42,28 +42,6 @@ MODELS = {
 }
 
 
-def artifact_models():
-    # Lazy import avoids the discovery service -> artifact service cycle.
-    from contexthub.discovery.contracts import DiscoveryReport, GraphHandoff
-    from contexthub.models.knowledge_phases import PreparedInput
-    from contexthub.services.assertion_change import AssertionChangeRecord
-    from contexthub.models.knowledge_public import PublicOperation, PublicCompletion
-    from contexthub.services.change_location import ChangeLocationRecord
-    from contexthub.propagation.contracts import (
-        MaintenanceWatch, MaintenanceFrame, EvidenceReceipt, InputRegistration,
-    )
-    from contexthub.propagation.candidate import ActionBinding, Proposal
-    from contexthub.propagation.verifier import Verdict
-    from contexthub.propagation.commit import Continuation
-    return {**MODELS, "discovery_report": DiscoveryReport, **{
-        m.model_fields["kind"].default: m for m in (
-            MaintenanceWatch, MaintenanceFrame, EvidenceReceipt, InputRegistration,
-            ActionBinding, Proposal, Verdict, Continuation, PublicOperation, PublicCompletion, ChangeLocationRecord,
-            PreparedInput, GraphHandoff, AssertionChangeRecord,
-        )
-    }}
-
-
 def walk(value):
     yield value
     if isinstance(value, BaseModel):
@@ -99,11 +77,7 @@ class ArtifactService:
             raise ContractError("artifact_missing")
         if row["sha256"] != ref.sha256 or canonical_hash(row["payload"]) != ref.sha256:
             raise ContractError("artifact_hash_mismatch")
-        models = artifact_models()
-        model = models.get(ref.kind)
-        if ref.kind == "commit_proof" and row["payload"].get("schema_version") == 2:
-            from contexthub.propagation.commit import GuardedProof
-            model = GuardedProof
+        model = MODELS.get(ref.kind)
         if model is None or row["payload"].get("kind") != ref.kind:
             raise ContractError("reference_kind_mismatch")
         obj = model.model_validate(row["payload"])
@@ -111,56 +85,16 @@ class ArtifactService:
             raise ContractError("artifact_identity_mismatch")
         return obj
 
-    async def validate_maintenance_receipt(self, db: ScopedRepo, obj):
-        """S5 seal/consumption check; no history-body reads or format changes."""
-        from contexthub.propagation.evidence import required_manifest, validate_receipt_bundle
-        from contexthub.propagation.contracts import MaintenancePolicy
-
-        await require_account(db, obj.account_id)
-        frame = await self.get(db, obj.frame)
-        if obj.required != required_manifest(frame, obj.scope):
-            raise ContractError("required_manifest_mismatch")
-        if obj.complete:
-            watch = await self.get(db, frame.watch)
-            policy = MaintenancePolicy.model_validate_json(watch.policy_json)
-            bundle = await self.get(db, obj.bundle)
-            validate_receipt_bundle(frame, obj, policy, bundle)
-
     async def validate(self, db: ScopedRepo, obj: Sealed):
         from contexthub.services.evidence_service import EvidenceService
 
         await require_account(db, obj.account_id)
         evidence = EvidenceService(self)
-        # S4 reports retain invalid/out-of-scope model citations as audit data.
-        # They grant no evidence authority. Validate the separately sealed graph
-        # and the usable mappings, not rejected model claims/page error records.
-        from contexthub.discovery.contracts import DiscoveryReport
-        validated = (obj.shared_extraction, obj.prior_extractions, obj.graph, obj.mappings) if isinstance(obj, DiscoveryReport) else obj
-        # Preparation slots may intentionally name unavailable inputs. They are
-        # requirements, never EvidenceRef capabilities. Usable refs still validate.
-        from contexthub.propagation.contracts import (
-            MaintenanceFrame, EvidenceReceipt, InputRegistration,
-        )
-        if isinstance(obj, InputRegistration):
-            validated = ()
-        elif isinstance(obj, MaintenanceFrame):
-            validated = (obj.watch, obj.snapshot, obj.old, obj.new, obj.history, obj.registrations)
-        elif isinstance(obj, EvidenceReceipt):
-            validated = (obj.frame, obj.bundle)
-        for value in walk(validated):
+        for value in walk(obj):
             if isinstance(value, SealRef):
                 if value.account_id != obj.account_id:
                     raise ContractError("tenant_mismatch")
-                # A failed extraction must retain attempted source identities even
-                # when the source seal is missing/corrupt. This exception grants
-                # no usable evidence: only empty pending artifacts qualify.
-                if not (
-                    isinstance(obj, PropositionArtifact)
-                    and obj.status == "pending"
-                    and not obj.propositions
-                    and value in obj.sources
-                ):
-                    await self.get(db, value)
+                await self.get(db, value)
             elif isinstance(value, ContextVersion):
                 found = await db.fetchval(
                     """SELECT 1 FROM context_versions v JOIN contexts c ON c.id=v.context_id
@@ -173,8 +107,6 @@ class ArtifactService:
                     raise ContractError("context_version_missing")
             elif isinstance(value, EvidenceRef):
                 await evidence.resolve(db, value)
-        if isinstance(obj, EvidenceReceipt):
-            await self.validate_maintenance_receipt(db, obj)
         if isinstance(obj, SourceSnapshot):
             await evidence.read_source(db, obj)
         if isinstance(obj, MaintenanceSnapshot):
@@ -233,7 +165,7 @@ class ArtifactService:
         # accidentally pass a proof through the ordinary artifact entry point.
         if isinstance(obj, CommitProof):
             raise ContractError("commit_proof_requires_commit_path")
-        if type(obj) not in artifact_models().values():
+        if type(obj) not in MODELS.values():
             raise ContractError("unsupported_artifact")
         obj = type(obj).model_validate(obj.model_dump(mode="json"))
         await self.validate(db, obj)
@@ -331,9 +263,7 @@ class ArtifactService:
         S6 owns atomic content writes, drift checks and cause removal. A receipt
         can be stored only against consistent, separately sealed check records.
         """
-        from contexthub.propagation.commit import GuardedProof, validate_guarded_proof
-        proof_type = GuardedProof if isinstance(proof, GuardedProof) else CommitProof
-        proof = proof_type.model_validate(proof.model_dump(mode="json"))
+        proof = CommitProof.model_validate(proof.model_dump(mode="json"))
         await self.validate(db, proof)
         candidate = await self.get(db, proof.candidate)
         check = await self.get(db, proof.hard_check)
@@ -361,13 +291,11 @@ class ArtifactService:
             proof.committed_target.context_id != snapshot.target.context_id
             or proof.committed_target.version
             != snapshot.target.version + (candidate.outcome == "updated")
-            or (not isinstance(proof, GuardedProof) and proof.checked_upstreams != snapshot.necessary_upstreams)
+            or proof.checked_upstreams != snapshot.necessary_upstreams
             or proof.checked_sources != snapshot.allowed_sources
             or proof.cleared_cause_ids != snapshot.cause_ids
         ):
             raise ContractError("proof_version_mismatch")
-        if isinstance(proof, GuardedProof):
-            await validate_guarded_proof(self, db, proof)
         bundle = await self.get(db, candidate.bundle)
         if not bundle.complete or any(not c.resolved for c in bundle.conflicts):
             raise ContractError("proof_evidence_incomplete")
