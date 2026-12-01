@@ -278,3 +278,22 @@ Database testing requires a newly provisioned dedicated instance, explicit
 an external-network guard. Never use default db_pool/clean_db, old databases,
 implicit `.env`, model downloads or real MEME smoke. Exact commands, failures,
 final hashes and retained evidence are in the S8 implementation handoff.
+
+
+## External test materials
+
+Most contract tests use synthetic fixtures. Tests that inspect historical S1
+manifests or development configurations require explicit external inputs:
+
+| Variable | Material |
+| --- | --- |
+| `PATHA_S1_ROOT` | Frozen S1 directory containing manifests, inputs, labels and question/answer bundles. |
+| `PATHA_DRAFT_ROOT` | Historical preparation draft with `models/`, `statistics.draft.json` and `plans/`. |
+| `PATHA_POLICY_ROOT` | Historical policy directory containing `selective.json` and `full-history.json`. |
+| `MEME_OFFICIAL_JUDGE` | Official `judge.py`; defaults to the MEME reproduction location `outputs/MEME-public/code/eval/judge.py`. |
+
+Only tests requiring absent external inputs are skipped; synthetic contract tests
+continue to run. A supplied but invalid configuration still fails its assertions.
+These materials are not bundled with a clone, and no developer-specific directory
+is assumed. Dated preparation, trial and report-export scripts are preserved in
+local research archives rather than distributed as current entry points.

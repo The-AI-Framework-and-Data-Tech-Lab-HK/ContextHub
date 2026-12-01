@@ -1,6 +1,7 @@
 """Offline policy checks for the approved two-episode development configuration."""
 from pathlib import Path
 import json
+import os
 import httpx
 import test_knowledge_adjudication as single_tests
 import pytest
@@ -9,11 +10,13 @@ from test_adjudication_evidence_ids import selected
 from test_knowledge_adjudication import run
 import test_batch_adjudication as batch_tests
 
-ROOT = Path(__file__).resolve().parents[1] / 'artifacts/patha-conditional-review-20260927-v27'
-
 @pytest.fixture(params=['selective', 'full-history'])
 def cfg(request, tmp_path):
-    cfg = KnowledgeConfig.model_validate_json((ROOT / f'{request.param}.json').read_text()).discovery.adjudication
+    value = os.environ.get("PATHA_POLICY_ROOT")
+    if not value:
+        pytest.skip("set PATHA_POLICY_ROOT to the historical policy configuration directory")
+    root = Path(value).expanduser().resolve()
+    cfg = KnowledgeConfig.model_validate_json((root / f'{request.param}.json').read_text()).discovery.adjudication
     # Only archive destination changes; model calls are intercepted by MockTransport.
     return cfg.model_copy(update={role: getattr(cfg, role).model_copy(update={
         'request_parameters': getattr(cfg, role).request_parameters.model_copy(update={

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 import httpx
@@ -29,9 +30,11 @@ from integrations.memebench.patha.episode_deadline import (
 )
 from knowledge_helpers import MemorySink, identity, policy
 
-DRAFT = (
-    Path(__file__).resolve().parents[1] / "docs/patha-preparation-2026-09-25/draft-v1"
-)
+def draft_root():
+    value = os.environ.get("PATHA_DRAFT_ROOT")
+    if not value:
+        pytest.skip("set PATHA_DRAFT_ROOT to the historical preparation draft directory")
+    return Path(value).expanduser().resolve()
 
 
 def params(**updates):
@@ -59,7 +62,7 @@ def cfg(role):
         if role in ("extraction", "p1_weak", "p1_strong")
         else ModelConfig
     )
-    return cls.model_validate_json((DRAFT / "models" / f"{role}.json").read_text())
+    return cls.model_validate_json((draft_root() / "models" / f"{role}.json").read_text())
 
 
 @pytest.mark.asyncio
@@ -155,7 +158,7 @@ def test_unknown_and_incompatible_before_http_constructor(monkeypatch):
 
 def test_draft_models_and_role_seeds():
     stats = StatisticsConfiguration.model_validate_json(
-        (DRAFT / "statistics.draft.json").read_text()
+        (draft_root() / "statistics.draft.json").read_text()
     )
     assert stats.provider_seed_supported is None and stats.repeats == 1
     for role in (
@@ -413,7 +416,7 @@ def test_unknown_seed_real_gate_before_external_calls(tmp_path):
 
     manifest, grant = manifest_fixture(tmp_path)
     stats = StatisticsConfiguration.model_validate_json(
-        (DRAFT / "statistics.draft.json").read_text()
+        (draft_root() / "statistics.draft.json").read_text()
     )
     manifest = manifest.model_copy(update={"statistics": stats})
     with pytest.raises(ContractError, match="provider_seed_support_unknown"):
@@ -429,4 +432,4 @@ def test_incomplete_stage_draft_cannot_be_execution_plan():
     from integrations.memebench.patha.cli import StagePlan
 
     with pytest.raises(ValidationError):
-        StagePlan.model_validate_json((DRAFT / "plans/rq1.draft.json").read_text())
+        StagePlan.model_validate_json((draft_root() / "plans/rq1.draft.json").read_text())

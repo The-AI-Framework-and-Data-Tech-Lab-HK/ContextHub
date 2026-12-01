@@ -666,14 +666,14 @@ def argument_parser():
         "--data",
         type=Path,
         default=Path(
-            "/Users/sherrylin/Documents/PythonProjects/public/MEME/meme_filler32k.json"
+            "outputs/meme-inputs/meme_filler32k.json"
         ),
     )
     parser.add_argument(
         "--official-judge",
         type=Path,
         default=Path(
-            "/Users/sherrylin/Documents/PythonProjects/public/MEME-public/code/eval/judge.py"
+            "outputs/MEME-public/code/eval/judge.py"
         ),
     )
     parser.add_argument("--mode", choices=("check", "formal"), required=True)

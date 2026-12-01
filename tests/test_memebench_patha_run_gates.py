@@ -5,6 +5,7 @@ The in-memory development grant below is a test fixture, not run authorization.
 """
 
 import json
+import os
 from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
@@ -20,18 +21,21 @@ from integrations.memebench.patha.run_gates import (
 from integrations.memebench.patha.reporting import dependency_identity
 from test_memebench_patha_bootstrap import protocol
 
-S1 = Path(
-    "/Users/sherrylin/Documents/PythonProjects/ContextHub-research-plan/research/proposal/experiments/pathA-rq1-rq2"
-)
+def s1_root():
+    value = os.environ.get("PATHA_S1_ROOT")
+    if not value:
+        pytest.skip("set PATHA_S1_ROOT to the frozen external S1 material directory")
+    return Path(value).expanduser().resolve()
 
 
 def manifest_fixture(tmp_path):
     def ref(path):
         return FileIdentity(path=str(path), sha256=file_hash(path))
 
+    S1 = s1_root()
     contract_path = S1 / "manifests/scorer-contract-v2.json"
     contract = json.loads(contract_path.read_text())
-    lock = json.loads((S1 / "manifests/forward-lock-v1.json").read_text())
+    lock = json.loads((s1_root() / "manifests/forward-lock-v1.json").read_text())
     identity = dependency_identity(ref(contract_path), output=tmp_path / "identity")
     artifact = tmp_path / "explicit-test-identity.json"
     artifact.write_text('{"fixture":"GATE ONLY; NOT EXECUTABLE CONFIGURATION"}')
@@ -93,7 +97,7 @@ def test_rq1_needs_no_future_graph_but_rq2_requires_it_and_no_early_questions(
 
     def deny_privileged(path):
         assert not (
-            str(path).startswith(str(S1))
+            str(path).startswith(str(s1_root()))
             and path.parent.name in ("answers", "labels", "inputs")
         ), "runtime gate read episode payload"
 
@@ -141,7 +145,7 @@ def test_precise_frozen_identity_rejections(tmp_path, fault):
             update={"provider_seed_supported": True, "provider_seed": 5}
         )
     if fault == "locked_episode":
-        lock = json.loads((S1 / "manifests/forward-lock-v1.json").read_text())
+        lock = json.loads((s1_root() / "manifests/forward-lock-v1.json").read_text())
         updates["episode_ids"] = (lock["forward_locked_episodes"][0]["episode_id"],)
     if fault == "candidates":
         updates["development"] = manifest.development.model_copy(

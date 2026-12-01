@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 import pytest
 from contexthub.models.knowledge import ContractError
 from integrations.memebench.patha.artifacts import file_hash
@@ -12,13 +13,12 @@ from integrations.memebench.patha.official_adapter import (
 from examples.knowledge_fixture import configuration
 from s8_helpers import scoring_label
 
-OFFICIAL = Path(
-    "/Users/sherrylin/Documents/PythonProjects/public/MEME-public/code/eval/judge.py"
-)
-
-
 def source():
-    return FileIdentity(path=str(OFFICIAL), sha256=file_hash(OFFICIAL))
+    configured = os.environ.get("MEME_OFFICIAL_JUDGE")
+    path = Path(configured or "outputs/MEME-public/code/eval/judge.py")
+    if configured is None and not path.is_file():
+        pytest.skip("set MEME_OFFICIAL_JUDGE to the official judge.py source")
+    return FileIdentity(path=str(path.resolve()), sha256=file_hash(path))
 
 
 def test_actual_official_entity_values_abs_before_after_and_cas():

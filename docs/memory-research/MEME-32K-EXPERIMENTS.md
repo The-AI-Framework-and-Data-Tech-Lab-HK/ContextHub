@@ -201,9 +201,9 @@ report references. Distinguish full-flow runs from answer/scoring replays. Prese
 all original reports and historical scores, including regressions. Small probes
 and partial diagnostics retain their own reports outside this index.
 
-[AGENTS.md](../../AGENTS.md) requires updating this index proactively and linking
-it when delivering a completed experiment. Other dataset versions need their own
-indexes. This documentation cleanup is not a new experiment.
+Update this index when publishing a completed experiment and include its entry
+with the results. Other dataset versions need their own indexes. Documentation
+cleanup is not a new experiment.
 
 <!-- meme32k-baselines-deepseek-99-20261121-r1/md-flat complete -->
 ## md-flat with official DeepSeek V4.1 Flash

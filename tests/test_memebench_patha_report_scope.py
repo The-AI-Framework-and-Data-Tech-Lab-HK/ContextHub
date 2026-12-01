@@ -20,7 +20,8 @@ from integrations.memebench.patha.run_gates import FileIdentity
 from integrations.memebench.patha.scorer import score_report, episode_view, metrics
 from integrations.memebench.patha.rq1_scorer import score_rq1
 from integrations.memebench.patha.scoring_contract import ScoringContractError
-from test_memebench_patha_run_gates import manifest_fixture, S1
+from test_memebench_patha_run_gates import manifest_fixture, s1_root
+from test_memebench_patha_official_contract import source as official_source
 from s8_helpers import score_materials
 
 
@@ -30,15 +31,11 @@ def ref(path):
 
 def frozen_plan(tmp_path, *, formal=False, dev_count=1):
     manifest, _ = manifest_fixture(tmp_path)
-    lock = json.loads((S1 / "manifests/forward-lock-v1.json").read_text())
+    lock = json.loads((s1_root() / "manifests/forward-lock-v1.json").read_text())
     development = tuple(r["episode_id"] for r in lock["development_episodes"])
     locked = tuple(r["episode_id"] for r in lock["forward_locked_episodes"])
     episodes = development + locked if formal else development[:dev_count]
-    official = ref(
-        Path(
-            "/Users/sherrylin/Documents/PythonProjects/public/MEME-public/code/eval/judge.py"
-        )
-    )
+    official = official_source()
     manifest = manifest.model_copy(
         update=dict(
             mode="formal" if formal else "development",
@@ -56,9 +53,9 @@ def frozen_plan(tmp_path, *, formal=False, dev_count=1):
         protocol=manifest.statistics,
         episode_ids=episodes,
         s1_contract=manifest.s1_contract,
-        maintenance_inputs=ref(S1 / "inputs/maintenance-inputs-v1.jsonl"),
-        labels=ref(S1 / "labels/scoreable-records-v2.jsonl"),
-        paths=ref(S1 / "labels/necessary-paths-v2.jsonl"),
+        maintenance_inputs=ref(s1_root() / "inputs/maintenance-inputs-v1.jsonl"),
+        labels=ref(s1_root() / "labels/scoreable-records-v2.jsonl"),
+        paths=ref(s1_root() / "labels/necessary-paths-v2.jsonl"),
         scorer_identity=manifest.scorer_identity,
         run_manifest=manifest,
         official_source=official,
@@ -126,7 +123,7 @@ def test_development_subset_preserves_parent_and_missing_denominators(
     scope = output["scope"]
     assert scope["parent_s1_contract"]["sha256"] == plan.s1_contract.sha256
     assert scope["forward_lock"]["sha256"] == file_hash(
-        S1 / "manifests/forward-lock-v1.json"
+        s1_root() / "manifests/forward-lock-v1.json"
     )
     assert scope["sha256"] == canonical_hash(
         {k: v for k, v in scope.items() if k != "sha256"}

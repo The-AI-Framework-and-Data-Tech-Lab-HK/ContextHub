@@ -49,3 +49,10 @@ small probes and offline diagnostics; they do not establish a general retrieval
 improvement. Links into `outputs/` or `artifacts/` in experiment records identify
 local evidence, not published downloads. Preserve those originals when moving
 or sharing an experiment.
+
+The subsequent file-scope audit preserved local instructions, old release-validation
+records and one-off experiment/preparation/export scripts under
+`outputs/pr55-local-files-20261202-r1/before/`, again with original paths and hashes
+in `before.json`. Root `AGENTS.md` remains a locally ignored file. The immutable
+historical source manifest still records its old hash; it describes the original
+checkpoint and is not a packaging list for the current checkout.

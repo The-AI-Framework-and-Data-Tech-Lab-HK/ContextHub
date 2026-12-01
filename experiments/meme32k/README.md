@@ -224,5 +224,6 @@ python -m pytest tests/memory -q
 ```
 
 Model responses in these tests are fixtures. Passing them verifies implementation
-behavior, not live benchmark accuracy. See [VALIDATION.txt](VALIDATION.txt) for
-what was actually verified when publishing this reproduction entry point.
+behavior, not live benchmark accuracy. Historical release-validation logs and
+machine-specific package snapshots are local artifacts; they are not a current
+dependency lock or a fresh validation result.
