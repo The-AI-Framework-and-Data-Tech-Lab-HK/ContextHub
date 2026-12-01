@@ -2,6 +2,7 @@ Select all memories to delete for the user's forget request. The request has alr
 
 INPUT
 - request: what the user asks to forget.
+- request.source_messages: original numbered conversation messages selected by the program from the request's source references. Use them to resolve the request's referent and scope, including exclusions or uncertainty lost in its condensed text. Respect speaker roles. Interpret this request only; do not merge other independent instructions or delete everything mentioned in the source messages. If the referent remains ambiguous, do not guess from the candidate list.
 - candidates: accepted, not-yet-deleted versions in this episode selected by literal entity matching plus bounded semantic retrieval. Historical, stale, invalidated versions and rules may appear. This is not the entire memory store. A match or high similarity is only a reason to inspect a record, never an instruction to delete it.
 - ref: the record ID to return. Records with the same matter belong to one version chain.
 - primary_ref: an already confirmed deletion target, or null. Include it when present and still check all other candidates.

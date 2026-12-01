@@ -13,6 +13,7 @@ from contexthub.llm.retry_policy import RetryPolicy
 from .condition_binder import ConditionBinder
 from .engine import MemoryEngine
 from .extractor import Extractor
+from .split_extractor import SplitExtractor
 from .indexer import Indexer
 from .maintenance_executor import MaintenanceExecutor
 from .pipeline import MemoryPipeline
@@ -34,6 +35,7 @@ def assemble_memory_engine(
     binder_factory=None,
     candidate_gate=None,
     intent_classifier=None,
+    context_selector=None,
 ):
     indexer = Indexer(store, embedding, price=embedding_price)
     retriever = Retriever(store, indexer, retrieval)
@@ -42,10 +44,11 @@ def assemble_memory_engine(
         if binder_factory
         else ConditionBinder(store, chat, retriever, retry=retry, price=chat_price)
     )
+    extractor = SplitExtractor if candidate_gate is not None else Extractor
     return MemoryEngine(
         MemoryPipeline(
             store,
-            Extractor(chat, retry=retry, price=chat_price, candidate_gate=candidate_gate),
+            extractor(chat, retry=retry, price=chat_price, candidate_gate=candidate_gate),
             retriever,
             binder,
             MaintenanceExecutor(
@@ -58,7 +61,8 @@ def assemble_memory_engine(
                 intent_classifier=intent_classifier,
             ),
             code_version=code_version,
-        )
+        ),
+        context_selector=context_selector,
     )
 
 
@@ -76,6 +80,7 @@ class MemoryConfig(BaseModel):
     candidate_gate_backend: Literal["llm", "jev"] = "llm"
     p1_backend: Literal["llm", "jev"] = "llm"
     p2_direct_backend: Literal["llm", "jev"] = "llm"
+    answer_selection_backend: Literal["rrf", "jev"] = "rrf"
     p1_jev_threshold: float = Field(default=0.5, ge=0, le=1, allow_inf_nan=False)
     jev_retry: RetryPolicy | None = None
 
@@ -100,6 +105,7 @@ class MemoryConfig(BaseModel):
             self.candidate_gate_backend,
             self.p1_backend,
             self.p2_direct_backend,
+            self.answer_selection_backend,
         )
 
 
@@ -134,6 +140,7 @@ async def create_memory_engine(
         from .jev_condition_binder import JevConditionBinder
         from .jev_intent_classifier import JevIntentClassifier
         from .jev_candidate_gate import JevCandidateGate
+        from .jev_context_selector import JevContextSelector
 
         engine = assemble_memory_engine(
             store,
@@ -158,6 +165,9 @@ async def create_memory_engine(
             else None,
             candidate_gate=JevCandidateGate(jev, retry=config.jev_retry)
             if config.candidate_gate_backend == "jev"
+            else None,
+            context_selector=JevContextSelector(jev, retry=config.jev_retry)
+            if config.answer_selection_backend == "jev"
             else None,
         )
         engine._resources = stack.pop_all()

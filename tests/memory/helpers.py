@@ -134,13 +134,19 @@ def targets_response(texts):
     return response
 
 
-def trigger_response(texts, change_ids):
+def condition_trigger(data, fact_ref, evidence_refs):
+    rule = next(check["rule"]["ref"] for check in data["checks"]
+                if any(f["ref"] == fact_ref for f in check["facts"]))
+    return dict(rule_ref=rule, fact_ref=fact_ref, evidence_refs=evidence_refs)
+
+
+def trigger_response(texts, evidence_refs):
     def response(payload):
         data = input_of(payload)
         selected = [r["ref"] for r in condition_facts(data) if r["text"] in texts]
         assert len(selected) == len(texts)
         return {
-            "triggers": [dict(fact_ref=ref, change_ids=change_ids) for ref in selected]
+            "triggers": [condition_trigger(data, ref, evidence_refs) for ref in selected]
         }
 
     return response

@@ -1,0 +1,252 @@
+{
+  "experiment_id": "meme32k-k60-full100-20261130-r1",
+  "benchmark": "MEME-32k",
+  "checkpoint_recorded_hong_kong": "2026-12-01T22:26:47.790021+08:00",
+  "purpose": "Preserve the exact experiment source as a Git checkpoint after reverting the December 1 MemDerive-driven changes.",
+  "source": {
+    "manifest": "source-sha256.json",
+    "manifest_sha256": "10150493fccd1e9901898b98ca1baade01988807dd80cd3f3a9a43d9bf56329e",
+    "files": 286,
+    "relationship": "All manifest paths are repository-relative and match the source in the commit introducing this record. Local provider configuration and archived execution environments are not included."
+  },
+  "results": {
+    "reused32": {
+      "passed": 172,
+      "total": 220,
+      "cases": 32,
+      "before_answers": 156,
+      "after_answers": 220,
+      "tasks": {
+        "Cas": {
+          "passed": 42,
+          "total": 50,
+          "accuracy": 0.84
+        },
+        "Abs": {
+          "passed": 29,
+          "total": 42,
+          "accuracy": 0.6904761904761905
+        },
+        "Del": {
+          "passed": 25,
+          "total": 32,
+          "accuracy": 0.78125
+        },
+        "ER": {
+          "passed": 31,
+          "total": 32,
+          "accuracy": 0.96875
+        },
+        "Agg": {
+          "passed": 22,
+          "total": 32,
+          "accuracy": 0.6875
+        },
+        "Tr": {
+          "passed": 23,
+          "total": 32,
+          "accuracy": 0.71875
+        }
+      },
+      "accuracy": 0.7818181818181819,
+      "six_task_mean": 0.7811210317460318
+    },
+    "remaining68": {
+      "passed": 366,
+      "total": 474,
+      "cases": 68,
+      "before_answers": 338,
+      "after_answers": 474,
+      "tasks": {
+        "Cas": {
+          "passed": 95,
+          "total": 114,
+          "accuracy": 0.8333333333333334
+        },
+        "Abs": {
+          "passed": 61,
+          "total": 88,
+          "accuracy": 0.6931818181818182
+        },
+        "Del": {
+          "passed": 48,
+          "total": 68,
+          "accuracy": 0.7058823529411765
+        },
+        "ER": {
+          "passed": 65,
+          "total": 68,
+          "accuracy": 0.9558823529411765
+        },
+        "Agg": {
+          "passed": 43,
+          "total": 68,
+          "accuracy": 0.6323529411764706
+        },
+        "Tr": {
+          "passed": 54,
+          "total": 68,
+          "accuracy": 0.7941176470588235
+        }
+      },
+      "accuracy": 0.7721518987341772,
+      "six_task_mean": 0.7691250742721332
+    },
+    "combined100": {
+      "passed": 538,
+      "total": 694,
+      "cases": 100,
+      "before_answers": 494,
+      "after_answers": 694,
+      "tasks": {
+        "Cas": {
+          "passed": 137,
+          "total": 164,
+          "accuracy": 0.8353658536585366
+        },
+        "Abs": {
+          "passed": 90,
+          "total": 130,
+          "accuracy": 0.6923076923076923
+        },
+        "Del": {
+          "passed": 73,
+          "total": 100,
+          "accuracy": 0.73
+        },
+        "ER": {
+          "passed": 96,
+          "total": 100,
+          "accuracy": 0.96
+        },
+        "Agg": {
+          "passed": 65,
+          "total": 100,
+          "accuracy": 0.65
+        },
+        "Tr": {
+          "passed": 77,
+          "total": 100,
+          "accuracy": 0.77
+        }
+      },
+      "accuracy": 0.7752161383285303,
+      "six_task_mean": 0.7729455909943715
+    }
+  },
+  "scoring": "Cas/Abs/Del require paired real passes; ER/Agg/Tr use posttest passes. All 694 official items are included. Six-task mean weights the six task accuracies equally.",
+  "scope": "100 completed cases: 32 reused k60 results and 68 fresh end-to-end trajectories; a composite result, not a fresh-100 run or an untouched holdout.",
+  "timing": {
+    "remaining68_started_hong_kong": "2026-11-30T22:50:08.568031+08:00",
+    "remaining68_finished_hong_kong": "2026-12-01T01:48:31.941822+08:00",
+    "remaining68_elapsed_seconds": 10703.373791
+  },
+  "retrieval": {
+    "text_k": 60,
+    "vector_k": 60,
+    "scope": "answer/policy/history candidate union only",
+    "max_selected": 15,
+    "minimum_usefulness": 0.5
+  },
+  "maintenance": {
+    "answer_selection": {
+      "backend": "jev",
+      "model": "jev-1.13.0",
+      "max_items": 15,
+      "min_usefulness": 0.5
+    },
+    "extractor": {
+      "model": "deepseek-flash",
+      "reasoning_effort": "low",
+      "temperature": "omitted",
+      "max_tokens": "omitted"
+    },
+    "candidate_gate": {
+      "backend": "jev",
+      "model": "jev-1.13.0",
+      "question_type": "choice"
+    },
+    "p1": {
+      "backend": "jev",
+      "model": "jev-1.13.0",
+      "endpoint": "https://api.typesafe.ai/v1/systemone",
+      "question_type": "noul",
+      "threshold": 0.5,
+      "decision": "noul >= threshold"
+    },
+    "p2": {
+      "model": "deepseek-flash",
+      "reasoning_effort": "low",
+      "temperature": "omitted",
+      "max_tokens": "omitted"
+    },
+    "p2_direct": {
+      "backend": "jev",
+      "model": "jev-1.13.0",
+      "endpoint": "https://api.typesafe.ai/v1/systemone",
+      "question_type": "choice",
+      "decision": "program routes explicit Remember this/these/the following ... word for word/verbatim: content requests to inform; one Jev batch classifies remaining contents, retaining original C positions; no remaining questions means no model call; then sequential processing; explicit forgetting bypasses classification",
+      "processing_model": "deepseek-flash",
+      "processing_reasoning_effort": "low"
+    },
+    "embedding": {
+      "provider": "aliyun",
+      "model": "qwen3.7-text-embedding",
+      "dimensions": 1536
+    }
+  },
+  "primary_evaluation": {
+    "model": "gpt-6-luna",
+    "endpoint": "https://api.openai.com/v1/responses",
+    "answer_effort": "none",
+    "judge_effort": "low",
+    "max_output_tokens": 8192,
+    "temperature": "omitted",
+    "concurrency": 4,
+    "method": "Exact frozen evaluator from the prior32, once on each new trajectory saved context. Existing live Chat diagnostics retained separately and never selected for primary scores. No second retrieval pass."
+  },
+  "input_sha256": {
+    "dataset": "a88d28374a002b3e5b1683fb7201d06a1ce739d2ebf94c971c37bb65cf6ebdd3",
+    "official_judge": "4d19e4a8acc4f3143ace3b5933aeeb92a91e019d57cd0bba42c3bcba7c91a218"
+  },
+  "artifacts": {
+    "outputs/meme32k-k60-full100-20261130-r1/summary.json": "31722dc3120ffdf2f17b97767f9876b215b466066b2ec42f1d15afadb5d17159",
+    "outputs/meme32k-k60-full100-20261130-r1/report.txt": "d4baaf58a7f6308a05aa4c5381dba1e94085ec4c976178008bcb74f8db73d562",
+    "outputs/meme32k-k60-full100-20261130-r1/case-results.json": "581e252f81cea60acb53a0b0e155b463e2fb5a4b5750c20a30e781380b2f7ebd",
+    "outputs/meme32k-k60-full100-20261130-r1/question-results.json": "5665a11748d2054b11ff6a32077c6d8711ea3a8ad4ed08afedfa36d8acbba585",
+    "outputs/meme32k-k60-full100-20261130-r1/stage-usage.json": "8241b9ac4d19956a15d3ead304121d9a041aff7d58c52fbaeb8aef37808f2245"
+  },
+  "restoration_validation": {
+    "report": "outputs/restore-meme-k60-20261201-r1/report.txt",
+    "verification": "outputs/restore-meme-k60-20261201-r1/verification.json",
+    "verification_sha256": "2cf4e1b744a5d245302a8878e87e3119f1aabadb5e2f26409441bd29ca60d258",
+    "tests": {
+      "tests": 492,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 3,
+      "passed": 489,
+      "skips": [
+        {
+          "test": "test_official_recipe[q1]",
+          "reason": "set DERIVEVAL_ROOT and DERIVEMEM_ROOT to the pinned source checkouts"
+        },
+        {
+          "test": "test_official_recipe[q2]",
+          "reason": "set DERIVEVAL_ROOT and DERIVEMEM_ROOT to the pinned source checkouts"
+        },
+        {
+          "test": "test_official_recipe[q3]",
+          "reason": "set DERIVEVAL_ROOT and DERIVEMEM_ROOT to the pinned source checkouts"
+        }
+      ]
+    },
+    "frozen_file_hashes_verified": 286,
+    "paid_benchmark_rerun": false
+  },
+  "limitations": [
+    "Historical scores are associated with this frozen source; checkpointing is not a new benchmark run.",
+    "Provider/model variation and later environment changes can affect reruns.",
+    "Raw reports, traces and database snapshots remain in the local outputs directory; their hashes are recorded here."
+  ]
+}

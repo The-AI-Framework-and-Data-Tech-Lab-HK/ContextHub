@@ -1,0 +1,1 @@
+Did a cited later user message explicitly adopt this specific assistant proposal as a future practice? Liking an idea, asking for advice or agreeing to a different plan is insufficient. Return a JSON object with adopted (boolean), proposal_no, user_no and quote (an exact supporting substring of that user's reply).

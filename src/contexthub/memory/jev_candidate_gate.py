@@ -2,6 +2,7 @@
 
 import re
 
+import httpx
 import pysbd
 
 from contexthub.llm.jev_client import JEV_MODEL
@@ -127,3 +128,44 @@ class JevCandidateGate:
             "selected_refs": {kind: [c["ref"] for c in items] for kind, items in selected.items()},
         })
         return selected
+
+    async def fact_scopes(self, facts, messages, context):
+        if not facts:
+            return []
+        by_no = {m["message_no"]: m for m in messages}
+        request = {
+            "model": JEV_MODEL,
+            "state": {"criteria": {
+                "historical": "An explicitly past-only event or an ended state.",
+                "current": "Current or ongoing, a future plan, a verbatim memory request, or no explicit past-only limit. Past tense alone does not establish an ended state.",
+            }},
+            "questions": {
+                f"F{i}": {
+                    "type":"choice",
+                    "instructions":{"question":"Classify the time scope of the extracted fact using its evidence.",
+                                    "fact":fact.text, "messages":[by_no[n] for n in fact.source_message_nos]},
+                    "criteria":{s:"state.criteria."+s for s in ("historical","current")},
+                } for i, fact in enumerate(facts, 1)
+            },
+        }
+        async def evaluate_batch(questions):
+            payload = {**request, "questions": dict(questions)}
+            call = context.make("extraction_fact_scope", payload, self.retry, price=self.price)
+            try:
+                answers = await self.client.evaluate(payload, call=call)
+            except httpx.HTTPStatusError as exc:
+                if len(questions) == 1 or exc.response.status_code != 400:
+                    raise
+                try:
+                    body = exc.response.json()
+                except ValueError:
+                    raise exc
+                detail = body.get("detail") if isinstance(body, dict) else None
+                if not isinstance(detail, dict) or detail.get("error_type") != "max_tokens_exceeded":
+                    raise
+                middle = len(questions) // 2
+                left = await evaluate_batch(questions[:middle])
+                return left + await evaluate_batch(questions[middle:])
+            return [answers[k]["choice"] for k, _ in questions]
+
+        return await evaluate_batch(list(request["questions"].items()))

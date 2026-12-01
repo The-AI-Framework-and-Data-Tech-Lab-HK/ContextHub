@@ -1,6 +1,6 @@
 """One eligibility and context assembly path for applications and evaluations."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 
 from .contracts import material, split_ref
@@ -23,7 +23,8 @@ def answer_context(materials, purpose):
             ],
         }
         result["conditional_rules"] = [
-            {"text": m["text"]}
+            {"text": m["text"], **({"affected_fact_states": m["affected_fact_states"]}
+                                  if "affected_fact_states" in m else {})}
             for m in materials
             if m["status"] == "fresh" and m["type"] == "rule"
         ]
@@ -47,8 +48,37 @@ class ContextSelection:
 
 
 class ContextBuilder:
-    def __init__(self, store, retriever):
+    def __init__(self, store, retriever, *, selector=None):
         self.store, self.retriever = store, retriever
+        self.selector = selector
+
+    async def rule_states(self, hits, context):
+        """Carry existing stale endpoint state, not extra retrieved assertions.
+
+        A fresh rule can mention an obsolete value. Keep the rule and its text,
+        but expose the maintained fact's status to both selection and answering.
+        Only direct affected endpoints are read; no search or graph traversal.
+        """
+        ids = {uid for hit in hits if hit.memory["type"] == "rule"
+               for uid in hit.memory["affected_matter_ids"]}
+        if not ids:
+            return hits
+        rows = await self.store.current_rows(
+            context.trace, ids, through_session=context.session_seq,
+        )
+        stale = {row["memory_id"]: row for row in rows
+                 if row["type"] == "fact" and row["accepted"]
+                 and row["status"] == "stale" and not row["invalidated"]}
+        result = []
+        for hit in hits:
+            states = [
+                {"text": stale[uid]["text"], "status": "stale",
+                 "status_reason": stale[uid]["status_reason"]}
+                for uid in hit.memory["affected_matter_ids"] if uid in stale
+            ] if hit.memory["type"] == "rule" else []
+            result.append(replace(hit, memory={**hit.memory, "affected_fact_states": states})
+                          if states else hit)
+        return result
 
     async def select(self, question, context, *, mode="auto", max_chars=None):
         purpose = answer_purpose(question) if mode == "auto" else mode
@@ -74,7 +104,12 @@ class ContextBuilder:
                 context,
                 through_session=context.session_seq,
                 purpose=purpose,
+                **({"candidate_union": True} if self.selector else {}),
             )
+            if purpose in ("answer", "policy"):
+                hits = await self.rule_states(hits, context)
+            if self.selector:
+                hits = await self.selector.select(question, hits, context, purpose=purpose)
             for hit in hits:
                 candidate = material(hit.memory)
                 trial = render([*materials, candidate])

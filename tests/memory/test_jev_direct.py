@@ -83,7 +83,10 @@ def plan_response(*operations):
         for action, old, text in operations:
             target = next((r['ref'] for r in rows if r['text'] == old), None)
             assert target is not None or old is None
-            result.append(dict(action=action, target_ref=target, text=text, entities=[]))
+            if isinstance(text, dict):
+                result.append(dict(action=action, target_ref=target, text=None, rule_parts=text, entities=[]))
+            else:
+                result.append(dict(action=action, target_ref=target, text=text, entities=[]))
         return {'operations': result}
     return response
 
@@ -181,11 +184,11 @@ async def test_correction_multiple_generated_texts_and_rule_type(env, jev):
     c2 = await session(env, 2)
     sequence.append('correction')
     env.responses.append(plan_response(('correct', 'Home Shanghai', 'Home Suzhou'),
-                                       ('update', 'If it rains, then take the bus', 'If it rains, then take the subway')))
+                                       ('update', 'If it rains, then take the bus', {'condition':'it rains','change':'take the subway'})))
     keys, _ = await process_item(env, pending(c2, 'The address was wrong; change the saved transport rule too'),
         {key: await row(env, key) for key in [fact, rule]}, c2)
     saved = [await row(env, key) for key in keys]
-    assert [(r['text'], r['type']) for r in saved] == [('Home Suzhou', 'fact'), ('If it rains, then take the subway', 'rule')]
+    assert [(r['text'], r['type']) for r in saved] == [('Home Suzhou', 'fact'), ('Condition: it rains\nOutcome: take the subway', 'rule')]
     assert (await row(env, fact))['invalidated']
     assert not (await row(env, rule))['invalidated']
     assert all('change the saved' not in r['text'] for r in saved)

@@ -8,10 +8,10 @@ from .storage import SCOPE
 
 
 class MemoryEngine:
-    def __init__(self, pipeline):
+    def __init__(self, pipeline, *, context_selector=None):
         self.pipeline = pipeline
         self.store = pipeline.store
-        self.contexts = ContextBuilder(self.store, pipeline.retriever)
+        self.contexts = ContextBuilder(self.store, pipeline.retriever, selector=context_selector)
         self.code_version = pipeline.code_version
         self._resources = None
 

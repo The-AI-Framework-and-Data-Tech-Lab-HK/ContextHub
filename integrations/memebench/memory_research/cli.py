@@ -25,6 +25,7 @@ from contexthub.memory.model_io import OUTPUT_ATTEMPTS
 from contexthub.memory.schemas import RetrievalConfig
 from contexthub.memory.index_cli import add_embedding_index_arguments, resolve_index_config
 from contexthub.memory.jev_candidate_gate import JevCandidateGate
+from contexthub.memory.jev_context_selector import JevContextSelector
 from contexthub.memory.retriever import P1_MIN_SIMILARITY
 from contexthub.memory.direct_candidates import DIRECT_CANDIDATE_POLICY
 from contexthub.memory.jev_condition_binder import JevConditionBinder
@@ -158,6 +159,10 @@ def freeze(output, config, args):
             if path.is_file() and path.suffix in (".txt", ".json")
         },
         "model_parameters": {
+            "answer_selection": {"backend": args.answer_selection_backend,
+                                 "model": JEV_MODEL if args.answer_selection_backend == "jev" else None,
+                                 "max_items": 15 if args.answer_selection_backend == "jev" else None,
+                                 "min_usefulness": 0.5 if args.answer_selection_backend == "jev" else None},
             "extractor": {
                 "model": args.memory_model,
                 "reasoning_effort": memory_effort,
@@ -250,10 +255,12 @@ def freeze(output, config, args):
         "program_owned_references": "Incoming content, source sessions, rule version and repair target are program-owned. In the Jev intent path the memory LLM generates replacement text and selects multiple old targets; the program validates and applies the plan atomically. Models also select affected facts, triggered conditions and actual repair premises.",
         "reference_encoding": "call-local M memory versions; incoming direct content is not a selectable reference",
         "answer_materials": {
-            "current": "fresh current facts only; exclude rules before retrieval top-k",
-            "policy": "explicit policy/conditional/hypothetical question cues allow fresh facts and separately rendered rules",
+            "current": "fresh current facts and rules; render rules separately as conditions",
+            "policy": "same eligibility as current answers; label explicit policy/conditional/hypothetical cues",
             "history": "existing historical retrieval and temporal evidence",
-            "routing": "question text only, no benchmark task labels or extra model call; default to current facts",
+            "routing": "question text only; no benchmark task labels",
+            "selection": "union all channel candidates, JEV usefulness >= 0.5, highest 15; RRF breaks ties"
+            if args.answer_selection_backend == "jev" else "existing RRF hybrid plus supplements",
         },
         "condition_check_scope": "all current facts with active attached rules; no dependency graph",
         "model_explanations": "No reason, issues or additional_evidence_refs in P1/P2 model output. Database status descriptions are program-generated, not model explanations.",
@@ -277,7 +284,7 @@ def freeze(output, config, args):
             "labels": "extracted with facts/rules; Chinese property/topic descriptions independent of current values",
         },
         "p1_candidate_filter": {
-            "queries": "condition and consequence from normalized rule text",
+            "queries": "stored condition when present and stored change; unconditional rules have only an affected query",
             "pool": "New/revised rule version: initial hits + accepted session facts + prior-version endpoints. Existing rule: only newly accepted, unlinked facts whose retrieval pools contained that rule. Exclude established endpoints before filtering; latest current fact per matter",
             "score": "max(condition cosine similarity, affected cosine similarity)",
             "topic_override": "any label-pair similarity > topic_similarity_threshold",
@@ -311,6 +318,17 @@ def freeze(output, config, args):
         },
         "started_at": datetime.now(timezone.utc).isoformat(),
     }
+    if args.candidate_gate_backend == "jev":
+        manifest["extraction"].update(
+            stages=["candidate_gate", "forgetting_if_screened", "facts", "fact_scope", "rules_if_screened", "adoption_if_needed"],
+            prompts=["extractor_rule_jev.json", "extractor_forget_jev.json", "extract_facts.txt",
+                     "extract_rules.txt", "extract_forgetting.txt", "verify_rule_adoption.txt"],
+            output="Separate fact and rule calls. JEV assigns fact time scope. Structured rules carry nullable condition and required change.",
+            rule_candidates="Frozen hint vocabulary outside code; JEV screens whole candidate sentences.",
+            candidate_gate_failure="Gate errors stop extraction. Positive and unclear candidates are available for confirmation.",
+            empty_candidates="Skip the respective rule or forgetting call when its candidate list is empty.",
+            downstream="Merge by latest supporting message, then forgetting, facts and rules at the same message. Persist rule parts per version.",
+        )
     dump(output / "manifest.json", manifest)
     return manifest
 
@@ -364,7 +382,7 @@ def totals(records, paper_prices):
 
 async def run(args):
     jev_key = None
-    if "jev" in (args.p1_backend, args.p2_direct_backend, args.candidate_gate_backend):
+    if "jev" in (args.p1_backend, args.p2_direct_backend, args.candidate_gate_backend, args.answer_selection_backend):
         from dotenv import dotenv_values
 
         jev_key = os.environ.get("TYPESAFE_API_KEY") or dotenv_values(
@@ -403,12 +421,12 @@ async def run(args):
         episodes = [e for e in episodes if e["episode_id"] in selected]
         if len(episodes) != len(selected):
             raise ValueError("requested episode not found")
-    run_id = f"memory-{args.mode}-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{uuid4().hex[:8]}"
+    run_id = getattr(args, "resume_run_id", None) or f"memory-{args.mode}-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{uuid4().hex[:8]}"
     output = args.output / run_id
     providers = json.loads((ROOT / "model_providers.local.json").read_text())
-    provider = next(p for p in providers["targets"] if p["label"] == "openlux")
-    if provider["base_url"].rstrip("/") != "https://api.openlux.ai/v1":
-        raise ValueError("openlux endpoint differs from fixed design")
+    provider = next(p for p in providers["targets"] if p["label"] == "openai")
+    if provider["base_url"].rstrip("/") != "https://api.openai.com/v1":
+        raise ValueError("openai endpoint differs from fixed design")
     memory_provider = next(p for p in providers["targets"] if p["label"] == args.memory_provider)
     embedding_provider = next(p for p in providers["targets"] if p["label"] == args.embedding_provider)
     embedding_config = EmbeddingConfig(
@@ -436,7 +454,12 @@ async def run(args):
             if await conn.fetchval(
                 "SELECT 1 FROM session_records WHERE tenant_id=$1 LIMIT 1", run_id
             ):
-                raise ValueError("run already exists")
+                if getattr(args, "resume_run_id", None) != run_id:
+                    raise ValueError("run already exists")
+                seqs = await conn.fetch("SELECT namespace,owner_id,session_seq FROM session_records WHERE tenant_id=$1 ORDER BY session_seq", run_id)
+                assert [(s["namespace"],s["owner_id"],s["session_seq"]) for s in seqs] == [(args.episode,"local_base",i) for i in range(1,args.resume_through+1)]
+                complete = await conn.fetchval("SELECT count(*) FROM memory_steps WHERE tenant_id=$1 AND stage='session.complete'",run_id)
+                assert complete == args.resume_through
         dump(output / "manifest.json", manifest)
         print(json.dumps(manifest, default=str), flush=True)
         retry = retry_policy()
@@ -449,51 +472,35 @@ async def run(args):
                 else None
             )
 
-        def chat(temperature=None, judge=False, memory=False):
-            params = (
-                RequestParameters(
-                    output_limit_field="max_tokens",
-                    reasoning_effort=None,
-                    response_format="json_object",
-                    seed=SeedPolicy(support="unknown", enabled=False),
-                    temperature_supported=True,
-                    disabled_unknown_seed_authorization="No seed parameter is sent in the fixed memory research protocol",
-                )
-                if judge
-                else memory_request_parameters(args.memory_model) if memory else None
+        def chat(*, judge=False, memory=False):
+            assert args.memory_provider == "deepseek" and args.memory_model == "deepseek-flash"
+            params = memory_request_parameters(args.memory_model) if memory else RequestParameters(
+                output_limit_field="max_completion_tokens",
+                reasoning_effort="low" if judge else "none",
+                response_format="json_object" if judge else None,
+                seed=SeedPolicy(support="unknown", enabled=False),
+                temperature_supported=not judge,
+                disabled_unknown_seed_authorization="No seed parameter is sent in the memory research run",
             )
-            if params is None:
-                params = RequestParameters(
-                    output_limit_field="max_tokens", reasoning_effort=None,
-                    response_format=None, seed=SeedPolicy(support="unknown", enabled=False),
-                    temperature_supported=True,
-                    disabled_unknown_seed_authorization="No seed parameter is sent in the memory research run",
-                )
-            params = params.model_copy(update={
-                "response_archive_directory": str((output / "http-responses").resolve()),
-            })
+            params = params.model_copy(update={"response_archive_directory": str((output / "http-responses").resolve())})
             selected_provider = memory_provider if memory else provider
-            c = OpenAIChatClient(
-                selected_provider["api_key"],
-                base_url=selected_provider["base_url"],
-                model="gpt-4o" if judge else args.memory_model if memory else "gpt-4.1-mini",
-                temperature=temperature,
-                timeout=60,
-                request_parameters=params,
-            )
+            assert selected_provider["base_url"].rstrip("/") == ("https://api.deepseek.com" if memory else "https://api.openai.com/v1")
+            c = OpenAIChatClient(selected_provider["api_key"], base_url=selected_provider["base_url"],
+                model=args.memory_model if memory else "gpt-6-luna",
+                temperature=0 if not memory and not judge else None, timeout=60, request_parameters=params)
             clients.append(c)
             return c
 
         maintenance = chat(memory=True)
-        answer_client = chat(0)
-        judge_client = chat(0, True)
+        answer_client = chat()
+        judge_client = chat(judge=True)
         emb = RecordedEmbeddingClient(
             embedding_config,
             api_key=embedding_provider["api_key"],
         )
         clients.append(emb)
         jev = None
-        if "jev" in (args.p1_backend, args.p2_direct_backend, args.candidate_gate_backend):
+        if "jev" in (args.p1_backend, args.p2_direct_backend, args.candidate_gate_backend, args.answer_selection_backend):
             jev = JevClient(jev_key)
             clients.append(jev)
         pipeline = assemble_memory_engine(
@@ -512,10 +519,13 @@ async def run(args):
             candidate_gate=JevCandidateGate(
                 jev, retry=decision_retry_policy("jev"), price=price(JEV_MODEL),
             ) if args.candidate_gate_backend == "jev" else None,
+            context_selector=JevContextSelector(
+                jev, retry=decision_retry_policy("jev"), price=price(JEV_MODEL),
+            ) if args.answer_selection_backend == "jev" else None,
         )
         retriever = pipeline.pipeline.retriever
         answerer = MemoryAnswerer(
-            store, retriever, answer_client, retry, price("gpt-4.1-mini"), prompts=evaluation_prompts
+            store, retriever, answer_client, retry, price("gpt-6-luna"), prompts=evaluation_prompts, contexts=pipeline.contexts
         )
         scorer = OfficialScorer(
             args.official_judge,
@@ -523,7 +533,7 @@ async def run(args):
             store,
             manifest["code_version"],
             retry.model_copy(update={"max_attempts": 1, "backoff_seconds": ()}),
-            price("gpt-4o"), prompts=evaluation_prompts,
+            price("gpt-6-luna"), prompts=evaluation_prompts,
         )
         reports = []
         for episode in episodes:
@@ -675,6 +685,7 @@ def argument_parser():
                         help="Provider label in model_providers.local.json; only affects the memory LLM")
     parser.add_argument("--embedding-provider", default="openlux", help="Provider label in model_providers.local.json; only affects embeddings")
     add_embedding_index_arguments(parser)
+    parser.add_argument("--answer-selection-backend", choices=("rrf", "jev"), default="rrf")
     parser.add_argument("--p1-backend", choices=("llm", "jev"), default="llm")
     parser.add_argument("--p1-jev-threshold", type=probability_threshold, default=0.5)
     parser.add_argument("--topic-similarity-threshold", type=probability_threshold, default=0.8)

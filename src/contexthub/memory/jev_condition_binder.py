@@ -27,7 +27,7 @@ class JevConditionBinder(ConditionBinder):
                     + candidate["ref"]
                     + ".",
                 }
-                for role in ("condition", "affected")
+                for role in (("affected",) if inputs["rule"].get("condition", True) is None else ("condition", "affected"))
                 for candidate in inputs["candidates"]
             },
         }

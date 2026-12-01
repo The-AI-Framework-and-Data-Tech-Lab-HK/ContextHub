@@ -1,9 +1,9 @@
 """Minimal model outputs; references name exact supplied versions."""
 
 import re
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 def ref_of(row):
     return f"{row['memory_id']}:{row['version']}"
@@ -38,6 +38,8 @@ def rule_queries(text):
 def material(row):
     return {
         "ref": ref_of(row),
+        **({"affected_fact_states": row["affected_fact_states"]}
+           if "affected_fact_states" in row else {}),
         **{
             k: row[k]
             for k in (
@@ -60,6 +62,35 @@ def material(row):
 
 class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+RulePhrase = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class RuleParts(Contract):
+    condition: RulePhrase | None
+    change: RulePhrase
+
+    @field_validator("condition")
+    @classmethod
+    def reject_null_string(cls, value):
+        if value is not None and value.casefold() == "null":
+            raise ValueError("use JSON null without quotes for an unconditional rule")
+        return value
+
+    def render(self):
+        if self.condition is None:
+            return self.change
+        return f"Condition: {self.condition}\nOutcome: {self.change}"
+
+
+def parts_from_existing_text(text):
+    """Decode text-only rules at the storage boundary for pre-structured writers."""
+    try:
+        roles = rule_queries(text)
+    except ValueError:
+        return RuleParts(condition=None, change=text)
+    return RuleParts(condition=roles["condition"], change=roles["affected"])
 
 
 class DirectDecision(Contract):
@@ -97,12 +128,17 @@ class DirectDecision(Contract):
 
 
 class DirectOperation(DirectDecision):
+    rule_parts: RuleParts | None = None
     text: str | None
     entities: list[str]
 
     @model_validator(mode="after")
     def content(self):
         writes = self.action in ("new", "update", "correct", "history")
+        if self.rule_parts is not None:
+            if self.action not in ("correct", "update") or self.text is not None:
+                raise ValueError("rewriting a rule requires update/correct, null text and rule_parts")
+            self.text = self.rule_parts.render()
         if writes and (not self.text or not self.text.strip()):
             raise ValueError("a write requires self-contained text")
         if not writes and (self.text is not None or self.entities):
@@ -124,8 +160,9 @@ class RuleBindings(Contract):
 
 
 class ConditionTrigger(Contract):
+    rule_ref: str
     fact_ref: str
-    change_ids: list[str] = Field(min_length=1)
+    evidence_refs: list[str] = Field(min_length=1)
 
 
 class TriggerDecision(Contract):

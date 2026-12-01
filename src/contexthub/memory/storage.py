@@ -7,7 +7,7 @@ from uuid import uuid4
 import asyncpg
 
 from contexthub.db.codecs import init_pg_connection
-from .contracts import ref_of
+from .contracts import RuleParts, parts_from_existing_text, ref_of
 from .schemas import IndexConfig, MemoryScope, normalize_entities, normalize_topics
 
 SCOPE = "tenant_id=$1 AND namespace=$2 AND owner_id=$3"
@@ -40,6 +40,17 @@ class MemoryStore:
                     schema = Path(__file__).with_name("schema.sql").read_text()
                     await conn.execute(schema.replace("__DIMENSIONS__", str(config.dimensions)))
                     await conn.execute("INSERT INTO memory_config VALUES(true,$1)", config.model_dump())
+                elif not await conn.fetchval(
+                    "SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='memories'::regclass "
+                    "AND attname='rule_parts' AND NOT attisdropped)"
+                ):
+                    await conn.execute("ALTER TABLE memories ADD COLUMN rule_parts jsonb")
+                    async for row in conn.cursor("SELECT tenant_id,namespace,owner_id,memory_id,version,text FROM memories WHERE type='rule'"):
+                        parts = parts_from_existing_text(row["text"])
+                        await conn.execute(
+                            f"UPDATE memories SET rule_parts=$6 WHERE {SCOPE} AND memory_id=$4 AND version=$5",
+                            row["tenant_id"], row["namespace"], row["owner_id"], row["memory_id"], row["version"], parts.model_dump(),
+                        )
                 saved = await conn.fetchval("SELECT config FROM memory_config WHERE singleton")
                 if saved != config.model_dump():
                     raise ValueError("database index configuration mismatch")
@@ -126,7 +137,7 @@ class MemoryStore:
                 from .extractor import parse_items
 
                 try:
-                    parse_items(output)
+                    parse_items(output, stored=True)
                 except (ValueError, TypeError):
                     raise ValueError(
                         "previous session extraction failed; stop this trajectory"
@@ -180,7 +191,13 @@ class MemoryStore:
         version,
         sources,
         message_refs=(),
+        rule_parts=None,
     ):
+        if type == "rule":
+            parts = parts_from_existing_text(text) if rule_parts is None else RuleParts.model_validate(rule_parts)
+            rule_parts = parts.model_dump()
+        elif rule_parts is not None:
+            raise ValueError("only rules have condition and change")
         timestamp = await conn.fetchval(
             f"SELECT timestamp FROM session_records WHERE {SCOPE} AND session_seq=$4",
             *trace.args,
@@ -188,8 +205,8 @@ class MemoryStore:
         )
         await conn.execute(
             """INSERT INTO memories(tenant_id,namespace,owner_id,memory_id,version,
-            text,type,origin,status,created_in_session,timestamp,entities,topics)
-            VALUES($1,$2,$3,$4,$5,$6,$7,$8,'unresolved',$9,$10,$11,$12)""",
+            text,type,origin,status,created_in_session,timestamp,entities,topics,rule_parts)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8,'unresolved',$9,$10,$11,$12,$13)""",
             *trace.args,
             memory_id,
             version,
@@ -200,6 +217,7 @@ class MemoryStore:
             timestamp,
             normalize_entities(entities),
             normalize_topics(topics),
+            rule_parts,
         )
         if sources is not None:
             await conn.execute(
@@ -348,13 +366,13 @@ class MemoryStore:
         async with self.pool.acquire() as db:
             return await db.fetchrow(sql, *args)
 
-    async def current_rows(self, trace, matter_ids=None):
+    async def current_rows(self, trace, matter_ids=None, *, through_session=None):
         async with self.pool.acquire() as conn:
             return [
                 dict(r)
                 for r in await conn.fetch(
-                    f"SELECT DISTINCT ON(memory_id) * FROM memories WHERE {SCOPE} AND temporal_scope='current' AND ($4::uuid[] IS NULL OR memory_id=ANY($4)) ORDER BY memory_id,version DESC",
-                    *trace.args, None if matter_ids is None else list(matter_ids),
+                    f"SELECT DISTINCT ON(memory_id) * FROM memories WHERE {SCOPE} AND temporal_scope='current' AND ($4::uuid[] IS NULL OR memory_id=ANY($4)) AND ($5::integer IS NULL OR created_in_session <= $5) ORDER BY memory_id,version DESC",
+                    *trace.args, None if matter_ids is None else list(matter_ids), through_session,
                 )
             ]
 

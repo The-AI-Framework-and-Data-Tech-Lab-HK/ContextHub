@@ -8,7 +8,13 @@ Split independently changeable matters, including requests covering several matt
 {rule_instructions}
 
 CONTENT
-Extract facts, preferences, experiences, ongoing tasks, adopted plans and actual correction/withdrawal requests. Keep past facts past and tentative plans tentative. Preserve correction intent and any replacement value; withdrawing a rule belongs here, while asking to forget it belongs in a forget_request item.
+Extract facts, preferences, experiences, ongoing tasks, adopted plans and actual correction/withdrawal requests. Keep past facts past and tentative plans tentative.
+
+Distinguish an asserted plan from a conditional commitment. "We will move offices next month" is content describing an adopted future plan. "If we move offices, we will use courier X" is a rule when confirmed under RULES; do not emit that conditional commitment as content merely because it describes future behavior.
+
+If a statement supplies both a current fact and a confirmed conditional rule, extract them separately. Do not assert the rule's consequence as a current fact. Explicit reports that a proposal is being considered or that a rule is being revised or withdrawn may remain scoped content.
+
+Preserve correction intent and any replacement value; withdrawing a rule belongs here, while asking to forget it belongs in a forget_request item.
 Separate asserted information from rules and policies, including prerequisites, approval responsibilities, validity limits and calculation policies without an if clause. A prescribed outcome is not a current fact, even if its rule was rejected. For example, "We use courier delivery. If the parcel exceeds 5 kg, use freight" supplies the content "We use courier delivery", not a parcel weight or current freight use. "Claims are approved by Finance" does not establish that any particular claim has been approved. A policy alone supplies no duplicate content. Explicit draft, revision or withdrawal reports may supply policy-status content, preserving their scope and uncertainty without presenting an unadopted proposal as an effective rule.
 
 FORGETTING REQUESTS

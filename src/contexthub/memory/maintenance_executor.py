@@ -10,7 +10,6 @@ from .contracts import (
     TriggerDecision,
     RepairDecision,
     ref_of,
-    rule_queries,
     split_ref,
 )
 from .model_io import (
@@ -154,6 +153,8 @@ class MaintenanceExecutor:
             content = dict(focus)
             if operation.text is not None:
                 content.update(text=operation.text, entities=normalize_entities(operation.entities))
+            if operation.rule_parts is not None:
+                content["rule_parts"] = operation.rule_parts.model_dump()
             if target:
                 content["type"] = "rule" if target["type"] == "rule" else "content"
             decision = DirectDecision(action=operation.action, target_ref=operation.target_ref)
@@ -201,6 +202,7 @@ class MaintenanceExecutor:
             "incoming": {"text": focus["text"]},
             "candidates": [dict(
                 ref=refs.encode(key), text=row["text"], type=row["type"],
+                **({"rule_parts": row["rule_parts"]} if row["type"] == "rule" else {}),
                 matter=refs.matters[str(row["memory_id"])],
                 is_current=key in current, temporal_scope=row["temporal_scope"],
                 status=row["status"], invalidated=row["invalidated"], origin=row["origin"],
@@ -217,14 +219,16 @@ class MaintenanceExecutor:
             for operation in plan.operations:
                 if operation.action not in allowed:
                     raise ValueError(f"{operation.action} is not allowed for {intent}")
+                if operation.rule_parts is not None and not operation.target_ref:
+                    raise ValueError("a rule rewrite requires a selected old rule")
                 if operation.target_ref:
                     operation.target_ref = refs.decode(operation.target_ref)
                     if operation.target_ref in seen:
                         raise ValueError("use each target version at most once")
                     seen.add(operation.target_ref)
                     target = candidates[operation.target_ref]
-                    if target["type"] == "rule" and operation.text is not None:
-                        rule_queries(operation.text)
+                    if operation.text is not None and (target["type"] == "rule") != (operation.rule_parts is not None):
+                        raise ValueError("a rule rewrite requires rule_parts with condition and change; fact writes use text")
                     if operation.action in ("update", "revoke") and operation.target_ref not in current:
                         raise ValueError("this operation requires a current target")
                     if operation.action == "revoke" and target["type"] != "rule":
@@ -323,12 +327,15 @@ class MaintenanceExecutor:
         )
 
     async def forget_scope(self, focus, primary, context, *, query_vector=None):
+        session = await self.store.get_session(context.trace, focus["created_in_session"])
+        by_number = {message["message_no"]: message for message in session["messages"]}
+        source_messages = [by_number[number] for number in focus["source_message_nos"]]
         candidates = await self.retriever.forget_candidates(
-            focus, context, primary, query_vector=query_vector,
+            focus, context, primary, query_vector=query_vector, source_messages=source_messages,
         )
         refs = LocalReferences(list(candidates.values()))
         inputs = {
-            "request": {"text": focus["text"]},
+            "request": {"text": focus["text"], "source_messages": source_messages},
             "primary_ref": refs.encode(primary) if primary else None,
             "candidates": [
                 dict(
@@ -431,6 +438,7 @@ class MaintenanceExecutor:
             [context.session_seq],
             [dict(session_seq=context.session_seq, message_no=n)
              for n in focus["source_message_nos"]],
+            rule_parts=focus.get("rule_parts"),
         )
         key = f"{new[0]}:{new[1]}"
         await conn.execute(
@@ -680,92 +688,88 @@ class MaintenanceExecutor:
         rules = rules if rules is not None else await self.routed_rules(transitions, context, binding_refs)
         if not rules:
             return []
-        # Binding is a reason to inspect the current state, never evidence that a source changed.
-        transitions = list(transitions)
-        for key in binding_refs:
-            if key in rules and rules[key]['memory_id'] not in self.changed_matters(transitions):
-                transitions.append({'operation': 'binding', 'before': None, 'after': rules[key]})
+        # Rule writes and new bindings wake a check. Only condition facts can prove it.
+        changed_ids = self.changed_matters(transitions)
+        fact_changes = {
+            f"C{i}": {r["memory_id"] for r in (t["before"], t["after"]) if r and r["type"] == "fact"}
+            for i, t in enumerate(transitions, 1)
+        }
         ids = {uid for rule in rules.values() for field in ('condition_matter_ids', 'affected_matter_ids')
                for uid in rule[field]}
         current = {r['memory_id']: r for r in await self.store.current_rows(context.trace, ids)}
-        targets, checks, used_rules, permitted = {}, [], {}, {}
-        refs = LocalReferences(list(current.values()))
-        relevant_indices = set()
-        for condition, rule in rules.items():
+        refs = LocalReferences([*current.values(), *rules.values()])
+        checks, relevant_changes = [], set()
+        for key, rule in rules.items():
+            source_ids = set(rule['condition_matter_ids'])
+            changes = [cid for cid, matters in fact_changes.items() if matters & source_ids]
+            if not changes and key not in binding_refs and rule['memory_id'] not in changed_ids:
+                continue
             facts = [r for uid in rule['affected_matter_ids'] if (r := current.get(uid))
                      and r['type'] == 'fact' and r['status'] == 'fresh' and r['accepted']
                      and not r['invalidated'] and ref_of(r) not in protected]
             if not facts:
                 continue
-            source_ids = set(rule['condition_matter_ids'])
-            changes = [f'C{i}' for i, t in enumerate(transitions, 1)
-                       if self.changed_matters([t]) & (source_ids | {rule['memory_id']})]
-            if not changes:
+            sources = []
+            for uid in rule['condition_matter_ids']:
+                row = current.get(uid)
+                usable = row and row['type'] == 'fact' and row['accepted'] and row['status'] == 'fresh' and not row['invalidated']
+                sources.append({'ref': refs.encode(ref_of(row)) if usable else None,
+                                'text': row['text'] if usable else None,
+                                'status': 'fresh' if usable else 'unknown'})
+            if not changes and not any(s['ref'] for s in sources):
                 continue
-            relevant_indices.update(int(c[1:]) - 1 for c in changes)
-            used_rules[condition] = rule
             rendered_facts = []
             for row in facts:
-                key = ref_of(row)
-                targets[key] = row
-                permitted.setdefault(key, set()).update(changes)
-                fact = {'ref': refs.encode(key), 'text': row['text']}
+                fact = {'ref': refs.encode(ref_of(row)), 'text': row['text']}
                 incorporated = [f'C{i}' for i, t in enumerate(transitions, 1)
                                 if f'C{i}' in changes and t['after'] and ref_of(t['after']) in row['basis_refs']]
                 if incorporated:
                     fact['incorporates_changes'] = incorporated
                 rendered_facts.append(fact)
-            sources = []
-            for uid in rule['condition_matter_ids']:
-                row = current.get(uid)
-                usable = row and row['accepted'] and row['status'] == 'fresh' and not row['invalidated']
-                sources.append({'ref': refs.encode(ref_of(row)) if row else None,
-                                'text': row['text'] if usable else None,
-                                'status': 'fresh' if usable else 'unknown'})
-            checks.append({'rule': {'text': rule['text']}, 'sources': sources,
+            checks.append({'rule': {'ref': refs.encode(key), 'text': rule['text']}, 'sources': sources,
                            'change_ids': changes, 'facts': rendered_facts})
-        if not targets:
+            relevant_changes.update(changes)
+        if not checks:
             return []
         rendered_changes = await self.transition_materials(transitions, context)
-        inputs = {'changes': [r for i, r in enumerate(rendered_changes) if i in relevant_indices], 'checks': checks}
-        await self.store.record(
-            context,
-            "p2.condition_groups",
-            {
-                "rules": {
-                    condition: [
-                        key
-                        for key, row in targets.items()
-                        if row["memory_id"] in used_rules[condition]["affected_matter_ids"]
-                    ]
-                    for condition in used_rules
-                }
-            },
-        )
+        inputs = {'changes': [c for c in rendered_changes if c['id'] in relevant_changes], 'checks': checks}
+        await self.store.record(context, "p2.condition_groups", {"rules": {
+            refs.decode(check["rule"]["ref"]): [refs.decode(f["ref"]) for f in check["facts"]]
+            for check in checks
+        }})
 
         def validate(raw):
             result = TriggerDecision.model_validate_json(raw)
-            supplied_changes = {change["id"] for change in inputs["changes"]}
+            by_rule = {check["rule"]["ref"]: check for check in checks}
             selected = set()
             for trigger in result.triggers:
+                check = by_rule.get(trigger.rule_ref)
+                if check is None or trigger.fact_ref not in {f["ref"] for f in check["facts"]}:
+                    raise ValueError("Select a supplied rule and one of that rule's target facts")
+                pair = (trigger.rule_ref, trigger.fact_ref)
+                if pair in selected:
+                    raise ValueError("Select each rule and target pair at most once")
+                selected.add(pair)
+                evidence = set(trigger.evidence_refs)
+                allowed = set(check["change_ids"]) | {s["ref"] for s in check["sources"] if s["ref"]}
+                if len(evidence) != len(trigger.evidence_refs) or not evidence <= allowed:
+                    raise ValueError("Cite distinct condition facts or factual changes from the selected rule")
+                trigger.rule_ref = refs.decode(trigger.rule_ref)
                 trigger.fact_ref = refs.decode(trigger.fact_ref)
-                if trigger.fact_ref not in targets or trigger.fact_ref in selected:
-                    raise ValueError(
-                        "fact_ref must name a distinct supplied fresh target"
-                    )
-                selected.add(trigger.fact_ref)
-                if len(set(trigger.change_ids)) != len(trigger.change_ids) or any(
-                    change_id not in supplied_changes or change_id not in permitted[trigger.fact_ref]
-                    for change_id in trigger.change_ids
-                ):
-                    raise ValueError("change_ids must name distinct supplied changes")
             return result
 
         decision = await self.ask("p2_conditions", inputs, refs, validate, context)
+        proofs_by_target = {}
+        for trigger in decision.triggers:
+            changes = [transitions[int(r[1:]) - 1] for r in trigger.evidence_refs if r.startswith("C")]
+            proofs_by_target.setdefault(trigger.fact_ref, []).append({
+                "rule": trigger.rule_ref,
+                "source_refs": [refs.decode(r) for r in trigger.evidence_refs if r.startswith("M")],
+                "changes": self.change_references(changes),
+            })
         result = []
         async with self.store.pool.acquire() as conn, conn.transaction():
-            for trigger in decision.triggers:
-                key = trigger.fact_ref
+            for key, proofs in proofs_by_target.items():
                 before = await self.store.read_ref(context.trace, key, conn=conn)
                 if before["status"] != "fresh":
                     continue
@@ -778,12 +782,12 @@ class MaintenanceExecutor:
                     context,
                     conn,
                 )
+                cited_changes = {
+                    fingerprint(change): change for proof in proofs for change in proof["changes"]
+                }
                 await self.store.record(
                     context, "p2.condition_evidence",
-                    {"target": key, "changes": self.change_references([
-                        transitions[int(change_id[1:]) - 1]
-                        for change_id in trigger.change_ids
-                    ])},
+                    {"target": key, "proofs": proofs, "changes": list(cited_changes.values())},
                     conn=conn,
                 )
                 result.append(

@@ -15,6 +15,7 @@ from .helpers import (
     direct_response,
     direct,
     condition_facts,
+    condition_trigger,
     repair_response,
 )
 
@@ -120,7 +121,7 @@ async def test_condition_groups_share_rules_and_identify_incorporated_new_values
         )
         target = next(r for r in condition_facts(data) if r["text"] == "Contact Wang")
         assert "incorporates_changes" not in target
-        return dict(triggers=[dict(fact_ref=target["ref"], change_ids=["C1"])])
+        return dict(triggers=[condition_trigger(data, target["ref"], ["C1"])])
 
     env.responses.append(decide)
     await env.executor.check_conditions(changes, {new}, c2)

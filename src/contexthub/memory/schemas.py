@@ -47,6 +47,11 @@ class ExtractedItem:
 
 
 @dataclass(frozen=True)
+class ExtractedRule(ExtractedItem):
+    rule_parts: dict
+
+
+@dataclass(frozen=True)
 class Extraction:
     items: list[ExtractedItem]
 

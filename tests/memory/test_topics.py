@@ -161,7 +161,7 @@ async def test_forget_and_correction_reuse_topic_channel_without_auto_removal(en
     env.vectors["document: " + text] = [0, 1, 0]
     old = await add(env, c, text, topics=[home])
     focus = pending(c, "Forget my home address.", topics=[address])
-    supplement = await env.retriever.forget_candidates(focus, c, query_vector="[1,0,0]")
+    supplement = await env.retriever.forget_candidates(focus, c, query_vector="[1,0,0]", source_messages=[])
     assert old in supplement
     assert (await row(env, old))["status"] == "fresh"  # retrieval is not deletion
     corrected = pending(c, "Correction: my residence is elsewhere.", topics=[address])

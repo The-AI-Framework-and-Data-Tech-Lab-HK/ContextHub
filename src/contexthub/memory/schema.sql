@@ -20,6 +20,7 @@ CREATE TABLE memories (
  status_reason text, created_in_session integer NOT NULL, timestamp text,
  entities text[] NOT NULL, topics text[] NOT NULL,
  search_vector tsvector, memory_embedding vector(__DIMENSIONS__),
+ rule_parts jsonb,
  PRIMARY KEY(tenant_id, namespace, owner_id, memory_id, version),
  FOREIGN KEY(tenant_id,namespace,owner_id,created_in_session)
    REFERENCES session_records(tenant_id,namespace,owner_id,session_seq),

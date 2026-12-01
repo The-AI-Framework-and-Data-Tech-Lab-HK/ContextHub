@@ -12,7 +12,7 @@ from contexthub.memory.jev_condition_binder import JevConditionBinder
 from contexthub.memory.jev_intent_classifier import JevIntentClassifier
 from contexthub.memory.jev_candidate_gate import JevCandidateGate
 from integrations.memebench.memory_research.cli import decision_retry_policy
-from .helpers import add, condition_facts, input_of, item, repair_response, session
+from .helpers import add, condition_facts, condition_trigger, input_of, item, repair_response, session
 from .test_jev import result
 
 
@@ -50,7 +50,7 @@ async def test_same_session_writes_checked_without_source_numbers(env, action, a
                 answers[ref] = dict(type="choice", choice=label, confidence=1.0,
                                     probabilities={k: float(k == label) for k in question["criteria"]})
             else:
-                assert set(payload["state"]["rule"]) == {"text"}
+                assert set(payload["state"]["rule"]) == {"text", "condition", "change"}
                 assert all(set(r) == {"ref", "text"} for r in payload["state"]["candidates"])
                 role, candidate_ref = ref.split(":")
                 candidate = next(r for r in payload["state"]["candidates"] if r["ref"] == candidate_ref)
@@ -86,7 +86,7 @@ async def test_same_session_writes_checked_without_source_numbers(env, action, a
             facts = condition_facts(data)
             assert len(facts) == 1
             fact = facts[0]
-            assert set(data["checks"][0]["rule"]) == {"text"}
+            assert set(data["checks"][0]["rule"]) == {"ref", "text"}
             assert '"timestamp"' not in json.dumps(data)
             assert '"created_in_session"' not in json.dumps(data)
             assert "source_messages" not in data["checks"][0]["rule"]
@@ -97,7 +97,7 @@ async def test_same_session_writes_checked_without_source_numbers(env, action, a
                               and t["after"]["text"] == health)
                 assert change["after"]["text"] == health
                 if not already_reflected:
-                    return {"triggers": [dict(fact_ref=fact["ref"], change_ids=[change["id"]])]}
+                    return {"triggers": [condition_trigger(data, fact["ref"], [change["id"]])]}
             assert fact["text"].startswith("Exercise cycling")
             return {"triggers": []}
         assert "materials" in data

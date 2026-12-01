@@ -52,7 +52,11 @@ async def test_forget_independent_disclosures_and_answer_context(env, monkeypatc
 
     def scope(payload):
         data = input_of(payload)
-        assert set(data["request"]) == {"text"}
+        assert set(data["request"]) == {"text", "source_messages"}
+        assert data["request"]["source_messages"] == [{
+            "message_no": 1, "role": "user",
+            "content": "Forget all records mentioning James. I like painting.",
+        }]
         assert all(set(r) == {"ref", "text", "type", "matter"} for r in data["candidates"])
         assert {r["text"] for r in data["candidates"]} == {
             NAME,
@@ -262,7 +266,7 @@ async def test_literal_candidates_cover_all_versions_without_top_k_or_tags(env):
         update={"text_k": 1, "vector_k": 1, "hybrid_limit": 1, "entity_k": 0}
     )
     focus = dict(pending(c, "Forget all Aurora information."), entities=["Aurora", "invented"])
-    candidates = await env.retriever.forget_candidates(focus, c)
+    candidates = await env.retriever.forget_candidates(focus, c, source_messages=[])
     assert set(candidates) == exact
     assert not set(candidates) & excluded
     async with env.store.pool.acquire() as conn:
@@ -287,10 +291,10 @@ async def test_semantic_supplement_has_its_own_budget_and_includes_implicit_hist
         update={"text_k": 1, "vector_k": 1, "hybrid_limit": 1, "entity_k": 0}
     )
     focus = dict(pending(c, "Forget Aurora's documentation address"), entities=["Aurora"])
-    assert set(await env.retriever.forget_candidates(focus, c)) == {exact, implicit}
+    assert set(await env.retriever.forget_candidates(focus, c, source_messages=[])) == {exact, implicit}
     # With no explicit entity, retrieval still supplies an implicit mention.
     focus = pending(c, "Forget the project's former documentation address")
-    candidates = await env.retriever.forget_candidates(focus, c, primary=exact)
+    candidates = await env.retriever.forget_candidates(focus, c, primary=exact, source_messages=[])
     assert set(candidates) == {exact, implicit}
     assert unrelated not in candidates
 
@@ -376,7 +380,7 @@ async def test_supplement_reuses_filter_for_rules_history_and_current_without_ex
     )
     before = len(env.embedded)
     focus = dict(pending(c2, 'Forget Aurora delivery information.'), entities=['Aurora'])
-    selected = await env.retriever.forget_candidates(focus, c2, query_vector='[1,0,0]')
+    selected = await env.retriever.forget_candidates(focus, c2, query_vector='[1,0,0]', source_messages=[])
     assert set(selected) == {exact, history, current, rule}
     assert noise not in selected
     assert len(env.embedded) == before
@@ -398,6 +402,6 @@ async def test_forget_supplement_may_be_empty(env):
     await add(env, c, text)
     before = len(env.embedded)
     assert await env.retriever.forget_candidates(
-        pending(c, 'Forget the old invoice.'), c, query_vector='[1,0,0]',
+        pending(c, 'Forget the old invoice.'), c, query_vector='[1,0,0]', source_messages=[],
     ) == {}
     assert len(env.embedded) == before

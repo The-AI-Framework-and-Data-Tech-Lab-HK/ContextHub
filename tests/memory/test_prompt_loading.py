@@ -48,6 +48,7 @@ def frozen_prompts(tmp_path):
             p1_backend="llm",
             p2_direct_backend="llm",
             candidate_gate_backend="llm",
+            answer_selection_backend="rrf",
             p1_jev_threshold=0.5,
             topic_similarity_threshold=0.8,
         ),

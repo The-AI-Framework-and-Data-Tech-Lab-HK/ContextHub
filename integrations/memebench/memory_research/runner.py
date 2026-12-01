@@ -35,8 +35,8 @@ def selected_questions(episode, phase):
 
 
 class MemoryAnswerer:
-    def __init__(self, store, retriever, client, retry, price=None, *, prompts=None):
-        self.contexts = ContextBuilder(store, retriever)
+    def __init__(self, store, retriever, client, retry, price=None, *, prompts=None, contexts=None):
+        self.contexts = contexts or ContextBuilder(store, retriever)
         self.prompts = prompts or PromptSet(Path(__file__).with_name("prompts"))
         self.store, self.retriever, self.client, self.retry, self.price = (
             store,
@@ -254,7 +254,7 @@ class OfficialScorer:
                     bridge = SimpleNamespace(
                         chat=SimpleNamespace(completions=SimpleNamespace(create=create))
                     )
-                    official = self.cls(bridge, model="gpt-4o", max_retries=3)
+                    official = self.cls(bridge, model="gpt-6-luna", max_retries=3)
                     try:
                         if q["task_type"].split(" (")[0] == "Agg":
                             verdict = await asyncio.to_thread(

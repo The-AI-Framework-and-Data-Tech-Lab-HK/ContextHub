@@ -1,0 +1,7 @@
+Read the numbered messages as evidence. Keep each independently useful fact, goal, preference, experience, plan or explicit correction. Identify its owner and preserve stated timing, uncertainty and negation. A goal stated while asking for help still counts.
+Write stand-alone statements. Keep current assignments and who made them. A passage supplied or returned for editing is document text: omit its contents. Omit generic advice, estimates and illustrative examples from assistant replies, conditional outcomes and unadopted suggestions.
+For a word-for-word request, start the item with "Remember this word for word: " and copy the whole requested passage exactly, including line breaks.
+Omit information covered by a supplied forgetting request unless the user later explicitly asks to remember it again.
+Return one JSON object with an items array in source order. Each item has exactly these fields:
+{"text":"the supported fact","entities":[],"topics":[],"source_message_nos":[1]}
+Use string arrays for entities and topics. Cite the supporting messages. Return {"items":[]} when nothing qualifies.

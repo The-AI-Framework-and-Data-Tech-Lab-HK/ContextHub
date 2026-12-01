@@ -310,7 +310,7 @@ def test_candidate_gate_cli_default_and_frozen_metadata(tmp_path):
     assert args.p1_backend == args.p2_direct_backend == 'llm'
     manifest = freeze(tmp_path / 'frozen', {'index': {'embedding_model': 'text-embedding-3-small', 'dimensions': 1536}}, args)
     assert manifest['model_parameters']['candidate_gate']['model'] == 'jev-1.13.0'
-    assert manifest['extraction']['prompts'] == ['extractor_rule_jev.json', 'extractor_forget_jev.json', 'extractor.txt', 'extractor_rules.txt']
+    assert manifest['extraction']['prompts'] == ['extractor_rule_jev.json', 'extractor_forget_jev.json', 'extract_facts.txt', 'extract_rules.txt', 'extract_forgetting.txt', 'verify_rule_adoption.txt']
     assert manifest['model_parameters']['extractor']['model'] == 'gpt-4.1-mini'
     for name in manifest['extraction']['prompts']:
         assert 'core/' + name in manifest['prompt_sha256']

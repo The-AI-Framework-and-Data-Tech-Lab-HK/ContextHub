@@ -5,14 +5,14 @@ import logging
 
 from contexthub.llm.retry_policy import ResponseSchemaError
 
-from .contracts import rule_queries
-from .schemas import ExtractedItem, Extraction, normalize_topics
+from .contracts import RuleParts, rule_queries
+from .schemas import ExtractedItem, ExtractedRule, Extraction, normalize_topics
 from .jev_candidate_gate import extraction_candidates
 
 logger = logging.getLogger(__name__)
 
 
-def parse_items(raw):
+def parse_items(raw, *, stored=False):
     try:
         data = json.loads(raw)
     except (ValueError, TypeError):
@@ -31,6 +31,9 @@ def parse_items(raw):
         fields = {"type", "text", "entities", "topics", "source_message_nos"}
         if item_kind == "content":
             fields.add("temporal_scope")
+        structured = stored and item_kind == "rule" and "rule_parts" in item
+        if structured:
+            fields.add("rule_parts")
         if set(item) != fields:
             raise ValueError(
                 "item requires type, text, entities, topics and source_message_nos, plus temporal_scope for content"
@@ -47,6 +50,15 @@ def parse_items(raw):
                 or any(type(n) is not int or n < 1 for n in source_nos)
                 or len(set(source_nos)) != len(source_nos)):
             raise ValueError("source_message_nos must contain unique positive message numbers")
+        if structured:
+            parts = RuleParts.model_validate(item["rule_parts"])
+            if item["text"] != parts.render():
+                raise ValueError("stored rule text differs from its condition and change")
+            items.append(ExtractedRule(
+                item["text"], item_kind, item["entities"], None,
+                normalize_topics(item["topics"]), sorted(source_nos), parts.model_dump(),
+            ))
+            continue
         if item_kind == "rule":
             rule_queries(item["text"])
         elif item_kind == "content" and item["temporal_scope"] not in ("current", "historical"):
@@ -122,8 +134,6 @@ class Extractor:
             "{rule_instructions}", rule_instructions
         )
         prompt = instructions + "\n" + json.dumps(inputs, ensure_ascii=False)
-        log_stage = "extraction.joint"
-        await context.store.record(context, log_stage + ".input", {"prompt": prompt})
 
         def parse(raw):
             items, warnings = parse_extraction(
@@ -136,6 +146,11 @@ class Extractor:
                 raise ValueError("source_message_nos must name messages in this session")
             return items, warnings
 
+        return await self.request_items("joint", prompt, parse, context)
+
+    async def request_items(self, branch, prompt, parse, context):
+        log_stage = "extraction." + branch
+        await context.store.record(context, log_stage + ".input", {"prompt": prompt})
         error = None
         for attempt in range(1, 5):
             request = (
@@ -144,7 +159,7 @@ class Extractor:
                 else prompt + "\nCorrect the previous output: " + error
             )
             call = context.make(
-                "extraction_joint",
+                "extraction_" + branch,
                 {"prompt": request, "max_tokens": self.max_tokens},
                 self.retry,
                 extraction_attempt=attempt,
@@ -179,4 +194,4 @@ class Extractor:
                 )
                 continue
             return items
-        raise ExtractionFailed("four unusable joint extraction responses; stop this episode strategy")
+        raise ExtractionFailed(f"four unusable {branch} extraction responses; stop this episode strategy")

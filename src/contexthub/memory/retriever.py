@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 import re
 
-from .contracts import ref_of, rule_queries
+from .contracts import ref_of
 from .direct_candidates import DIRECT_CANDIDATE_POLICY, GENERIC_LEXEMES, select_candidates
 from .schemas import normalize_entities, normalize_topics
 from .storage import SCOPE
@@ -59,6 +59,14 @@ HISTORY = __import__("re").compile(
     __import__("re").I,
 )
 
+VERBATIM_RECALL = re.compile(
+    r"^\s*(?:(?:can|could|would) you\s+)?(?:please\s+)?"
+    r"(?:recite|quote|repeat|reproduce)\b[^?]*\b(?:exact|verbatim|word for word)\b"
+    r"|^\s*(?:请|请你|能否|可以)?(?:逐字|原样)(?:复述|重复|引用)"
+    r"|^\s*(?:请|请你|能否|可以)?(?:复述|重复|引用)[^？?]*(?:原文|逐字|原样)",
+    re.I,
+)
+
 RULE_QUERY = re.compile(
     r"\b(?:polic(?:y|ies)|rules?|guidelines?)\b"
     r"|\b(?:under what|under which) (?:conditions?|circumstances?)\b"
@@ -71,7 +79,7 @@ RULE_QUERY = re.compile(
 
 def answer_purpose(question):
     # These cues label the context; current answers and policies both admit rules.
-    if HISTORY.search(question):
+    if HISTORY.search(question) or VERBATIM_RECALL.search(question):
         return "history"
     return "policy" if RULE_QUERY.search(question) else "answer"
 
@@ -106,7 +114,7 @@ def allowed_cte(purpose, *, history_candidates=False):
     raise ValueError("unknown retrieval purpose")
 
 
-def fuse(text_rows, vector_rows, entity_rows, purpose, config):
+def fuse(text_rows, vector_rows, entity_rows, purpose, config, *, candidate_union=False):
     candidates = {}
     for channel, rows in (("text", text_rows), ("vector", vector_rows)):
         for rank, row in enumerate(rows, 1):
@@ -138,7 +146,7 @@ def fuse(text_rows, vector_rows, entity_rows, purpose, config):
     rows.sort(key=lambda pair: pair[1][1], reverse=True)
     result = [
         SearchHit(row, score, tuple(channels))
-        for _, (row, score, channels) in rows[: config.hybrid_limit]
+        for _, (row, score, channels) in (rows if candidate_union else rows[: config.hybrid_limit])
     ]
     positions = {
         (h.memory["memory_id"], h.memory["version"]): i for i, h in enumerate(result)
@@ -207,7 +215,10 @@ class Retriever:
         No top-k here: same-session facts and previous endpoints get scored too.
         The retained facts still need both role judgments against the full rule.
         """
-        queries = rule_queries(rule["text"])
+        parts = rule["rule_parts"]
+        queries = {"affected": parts["change"]}
+        if parts["condition"] is not None:
+            queries = {"condition": parts["condition"], **queries}
         vectors = {
             role: await self.indexer.query_vector(query, context)
             for role, query in queries.items()
@@ -222,17 +233,18 @@ class Retriever:
                 AND (memory_id::text || ':' || version::text) = ANY($4::text[])
                 ORDER BY memory_id,version""",
                 *context.trace.args, list(candidates),
-                vectors["condition"], vectors["affected"],
+                vectors.get("condition"), vectors["affected"],
             )
         kept = {}
         audit = []
         for row in scores:
             key = ref_of(row)
             condition, affected = row["condition_similarity"], row["affected_similarity"]
-            if condition is None or affected is None:
+            if affected is None or ("condition" in queries and condition is None):
                 raise ValueError("P1 candidate must be indexed before filtering")
             topic_match = topic_matches.get(key)
-            selected = max(condition, affected) >= P1_MIN_SIMILARITY or self.topic_selected(topic_match)
+            score = affected if condition is None else max(condition, affected)
+            selected = score >= P1_MIN_SIMILARITY or self.topic_selected(topic_match)
             if selected:
                 kept[key] = candidates[key]
             audit.append({
@@ -389,16 +401,20 @@ class Retriever:
                 through_session,
             )
 
-    async def forget_candidates(self, focus, context, primary=None, *, query_vector=None):
+    async def forget_candidates(self, focus, context, primary=None, *, query_vector=None, source_messages):
         # Literal matches cover all eligible versions, independent of stored
         # entity tags, vectors or validity. The semantic supplement uses the
         # same evidence filter as new facts before the model chooses scope.
         request = normalize_entities([focus["text"]])[0]
+        reference_texts = [request, *normalize_entities([m["content"] for m in source_messages])]
         patterns = {
             entity: entity_pattern(entity)
             for entity in normalize_entities(focus["entities"])
         }
-        patterns = {entity: pattern for entity, pattern in patterns.items() if pattern.search(request)}
+        patterns = {
+            entity: pattern for entity, pattern in patterns.items()
+            if any(pattern.search(text) for text in reference_texts)
+        }
         rows = await self.current(context.trace, context.session_seq, purpose="forget")
         exact = {
             ref_of(row): dict(row) for row in rows
@@ -432,6 +448,7 @@ class Retriever:
         candidates.update(supplement)
         await self.store.record(context, "retrieval.forget_candidates", {
             "query": focus["text"], "entities": list(patterns),
+            "source_messages": source_messages,
             "scanned_versions": len(rows), "exact_refs": sorted(exact),
             "semantic_refs": [ref_of(hit.memory) for hit in hits],
             "filtered_semantic_refs": sorted(supplement),
@@ -455,7 +472,10 @@ class Retriever:
         exclude_refs=(),
         query_vector=None,
         topics=(),
+        candidate_union=False,
     ):
+        if candidate_union and purpose not in ("answer", "policy", "history"):
+            raise ValueError("candidate union is only for answering")
         cte = allowed_cte(purpose, history_candidates=purpose in ("p1", "p2_match"))
         if through_session < 1 or through_session > context.session_seq:
             raise ValueError("invalid retrieval session cutoff")
@@ -464,6 +484,8 @@ class Retriever:
         vector = query_vector if query_vector is not None else await self.indexer.query_vector(query, context)
         args = (*context.trace.args, through_session)
         config = self.config
+        if candidate_union:
+            config = config.model_copy(update={"text_k": 60, "vector_k": 60})
         if limit is not None:
             if limit < 1:
                 raise ValueError("positive retrieval limit required")
@@ -574,7 +596,8 @@ class Retriever:
                 row for row in await self.topic_rows(conn, cte, table, args, topics)
                 if self.topic_selected(row)
             ]
-        result = fuse(text_rows, vector_rows, entity_rows, purpose, config)
+        result = fuse(text_rows, vector_rows, entity_rows, purpose, config,
+                      candidate_union=candidate_union)
         positions = {ref_of(hit.memory): i for i, hit in enumerate(result)}
         for row in topic_rows:
             key = ref_of(row)
@@ -592,6 +615,7 @@ class Retriever:
             "retrieval",
             {
                 "purpose": purpose,
+                "candidate_union": candidate_union,
                 "query": query,
                 "entities": list(entities),
                 "topics": topics,

@@ -18,6 +18,7 @@ from .helpers import (
     session,
     input_of,
     condition_facts,
+    condition_trigger,
     direct_response,
     targets_response,
     trigger_response,
@@ -294,7 +295,7 @@ async def test_two_level_invalidation_and_repair_with_new_values(env):
                     selected.append(t["ref"])
             return dict(
                 triggers=[
-                    dict(fact_ref=ref, change_ids=[data["changes"][0]["id"]])
+                    condition_trigger(data, ref, [data["changes"][0]["id"]])
                     for ref in selected
                 ]
             )
@@ -591,7 +592,7 @@ async def test_new_rule_is_bound_before_same_session_change_is_checked(env, inco
         target = next(
             t for t in condition_facts(data) if t["text"] == "Exercise swimming"
         )
-        return {"triggers": [dict(fact_ref=target["ref"], change_ids=[change["id"]])]}
+        return {"triggers": [condition_trigger(data, target["ref"], [change["id"]])]}
 
     def repair(payload):
         data = input_of(payload)

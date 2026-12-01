@@ -149,22 +149,22 @@ async def test_invalid_rule_boundary_retries_existing_extraction_stage(env):
 
 
 @pytest.mark.asyncio
-async def test_rule_correction_preserves_parseable_query_boundary(env):
+async def test_rule_correction_requires_structured_parts(env):
     c = await session(env, 1)
     rule = await add(env, c, "If health changes, then exercise changes", type="rule")
 
-    def correction(text):
+    def correction(text, parts=None):
         def response(payload):
             # The retry appends validation feedback after the original JSON.
             prompt = payload["messages"][0]["content"].split("\nCorrect the previous output", 1)[0]
             data = json.loads(next(line for line in prompt.splitlines() if line.startswith('{"incoming"')))
             return {"operations": [{"action": "correct", "target_ref": data["candidates"][0]["ref"],
-                                    "text": text, "entities": []}]}
+                                    "text": text, "entities": [], "rule_parts": parts}]}
         return response
 
     env.responses.extend([correction("Health affects exercise"),
-                          correction("If health changes, then exercise becomes cycling")])
+                          correction(None, {"condition": "health changes", "change": "exercise becomes cycling"})])
     plan = await env.executor.plan_direct("correction", pending(c, "Correct the exercise rule"),
                                           {rule: await row(env, rule)}, c)
-    assert plan.operations[0].text == "If health changes, then exercise becomes cycling"
+    assert plan.operations[0].rule_parts.model_dump() == {"condition": "health changes", "change": "exercise becomes cycling"}
     assert len(env.prompts) == 2 and not env.responses

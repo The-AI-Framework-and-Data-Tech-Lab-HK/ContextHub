@@ -38,6 +38,7 @@ class ConditionBinder:
         changed = []
         for key in sorted(pending):
             rule = rules[key]
+            conditional = rule["rule_parts"]["condition"] is not None
             if key in accepted_rules:
                 # A newly accepted rule version needs initial binding. Previous
                 # versions supply candidates, never inherited conclusions.
@@ -68,7 +69,7 @@ class ConditionBinder:
                 )
             if not candidates:
                 missing = [
-                    role for role in ("condition", "affected")
+                    role for role in (("condition", "affected") if conditional else ("affected",))
                     if not rule[role + "_matter_ids"]
                 ]
                 await self.store.record(
@@ -82,13 +83,15 @@ class ConditionBinder:
                 continue
             refs = LocalReferences(list(candidates.values()))
             inputs = {
-                "rule": {"text": rule["text"]},
+                "rule": {"text": rule["text"], **rule["rule_parts"]},
                 "candidates": [
                     {"ref": refs.encode(k), "text": r["text"]}
                     for k, r in candidates.items()
                 ],
             }
             selected = await self.select_bindings(inputs, refs, key, context)
+            if not conditional:
+                selected["condition_refs"] = []
             values = {
                 field: sorted(
                     set(rule[field]) | {split_ref(r)[0] for r in selected[role]},
@@ -118,7 +121,7 @@ class ConditionBinder:
                     },
                     conn=conn,
                 )
-                missing = [field for field, ids in values.items() if not ids]
+                missing = [field for field, ids in values.items() if not ids and (conditional or field == "affected_matter_ids")]
                 if missing:
                     await self.store.record(
                         context,

@@ -54,7 +54,6 @@ async def test_initial_retrieval_then_split_filter_includes_same_session_facts(e
             extraction_response(rules=[rule_item(rule)], contents=[item(fact), item(request), item(fact)]),
             *([decide] * 4),
             bindings_response([], [fact]),
-            dict(triggers=[]),
         ]
     )
     refs = await env.full_pipeline.ingest(
@@ -98,7 +97,6 @@ async def test_incoming_rule_retrieves_both_types_and_reuses_fact_hits_for_bindi
             extraction_response(rules=[rule_item(rule)], contents=[]),
             decide,
             bindings_response([], ["Exercise swimming"]),
-            dict(triggers=[]),
         ]
     )
     refs = await env.full_pipeline.ingest(
@@ -119,7 +117,6 @@ async def test_new_fact_uses_old_rule_from_shared_retrieval(env):
             extraction_response(rules=[], contents=[item("Exercise swimming")]),
             dict(action="new", target_ref=None),
             bindings_response([], ["Exercise swimming"]),
-            dict(triggers=[]),
         ]
     )
     refs = await env.full_pipeline.ingest(

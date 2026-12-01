@@ -259,9 +259,9 @@ async def test_binding_wakes_fresh_target_with_source_state_not_a_fake_source_ch
 
     def decide(payload):
         data = input_of(payload)
-        assert [t["operation"] for t in data["changes"]] == ["binding"]
+        assert data["changes"] == []
         assert data["checks"][0]["sources"][0]["text"] == "Weather rainy"
-        return trigger_response(["Venue garden"], ["C1"])(payload)
+        return trigger_response(["Venue garden"], [data["checks"][0]["sources"][0]["ref"]])(payload)
 
     env.responses.append(decide)
     assert await env.executor.check_conditions([], set(), c, binding_refs=[rule])
