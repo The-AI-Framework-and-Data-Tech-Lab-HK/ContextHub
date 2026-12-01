@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -19,20 +20,22 @@ class Settings(BaseSettings):
     api_key: str = "changeme"
     openai_base_url: str = "https://api.openai.com/v1"
     chat_model: str = "gpt-4o-mini"
+    # DashScope's optional request parameter; leave unset for other providers.
+    chat_enable_thinking: bool | None = None
     embedding_model: str = "text-embedding-3-small"
     memory_enabled: bool = False
     memory_config_path: str | None = None
     propagation_enabled: bool = True
-    propagation_sweep_interval: int = 30    # 秒，周期补扫间隔
-    propagation_lease_timeout: int = 300    # 秒，processing 超时后回收
-    # 放行 marked_stale 事件的传播，使失效沿 derived_from 边级联到多 hop。
-    # 默认关闭以保持现有生产行为与测试不变；失效传播实验开启。
+    propagation_sweep_interval: int = 30    # Seconds between recovery sweeps.
+    propagation_lease_timeout: int = 300    # Seconds before reclaiming processing leases.
+    # Propagate marked_stale events across multiple derived_from edges.
+    # Disabled by default; enable for stale-propagation experiments.
     propagation_cascade_on_stale: bool = False
     lifecycle_enabled: bool = True
     lifecycle_sweep_interval: int = 3600
     openai_api_key: str = ""
     embedding_dimensions: int = 1536
-    rerank_strategy: str = "keyword"
+    rerank_strategy: Literal["keyword", "none", "by_type"] = "keyword"
     search_over_retrieve_factor: int = 3
     search_default_top_k: int = 10
     catalog_type: str = "mock"  # Carrier-specific: catalog connector type

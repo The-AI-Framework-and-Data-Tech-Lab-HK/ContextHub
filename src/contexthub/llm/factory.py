@@ -15,6 +15,7 @@ def create_embedding_client(settings: Settings) -> EmbeddingClient:
             base_url=settings.openai_base_url,
             model=settings.embedding_model,
             expected_dimensions=settings.embedding_dimensions,
+            dimensions=settings.embedding_dimensions,
         )
     return NoOpEmbeddingClient()
 
@@ -25,5 +26,6 @@ def create_chat_client(settings: Settings) -> BaseChatClient:
             api_key=settings.openai_api_key,
             base_url=settings.openai_base_url,
             model=settings.chat_model,
+            enable_thinking=settings.chat_enable_thinking,
         )
     return NoOpChatClient()

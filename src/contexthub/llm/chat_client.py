@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 class BaseChatClient(ABC):
     @abstractmethod
     async def complete(self, prompt: str, max_tokens: int | None = 2000) -> str:
-        """通用文本生成接口。"""
+        """Generate text from a prompt."""
 
 
 class OpenAIChatClient(BaseChatClient):
@@ -38,6 +38,7 @@ class OpenAIChatClient(BaseChatClient):
         *,
         transport: httpx.AsyncBaseTransport | None = None,
         request_parameters: RequestParameters | None = None,
+        enable_thinking: bool | None = None,
     ):
         self._request_parameters = request_parameters
         if request_parameters is not None:
@@ -51,6 +52,7 @@ class OpenAIChatClient(BaseChatClient):
         # byte-for-byte unchanged. Set by callers reproducing a published
         # protocol that pins it (e.g. MEME's judge: GPT-4o temperature 0).
         self._temperature = temperature
+        self._enable_thinking = enable_thinking
         # Kept so a hung-connection retry can rebuild the client (see complete()).
         self._base_url = base_url.rstrip("/")
         self._timeout = timeout
@@ -92,6 +94,8 @@ class OpenAIChatClient(BaseChatClient):
             payload.update(self._request_parameters.wire(max_tokens))
         if self._temperature is not None:
             payload["temperature"] = self._temperature
+        if self._enable_thinking is not None:
+            payload["enable_thinking"] = self._enable_thinking
         # Proxy gateways (e.g. yunwu) reply 429 with a short cooldown when a key
         # is rate-limited or briefly flagged; long-run batch evals also hit
         # transient network blips (timeout / connection reset) and gateway 5xx.
@@ -204,12 +208,15 @@ class OpenAIChatClient(BaseChatClient):
 
         choices = data.get("choices") or []
         if not choices:
-            return ""
+            raise ResponseSchemaError("Chat completion returned no choices")
         msg = choices[0].get("message") or {}
         content = msg.get("content")
-        if content is None:
-            return ""
-        content = content if isinstance(content, str) else str(content)
+        if not isinstance(content, str) or not content.strip():
+            raise ResponseSchemaError(
+                "Chat completion returned empty content "
+                f"(finish_reason={choices[0].get('finish_reason')}); "
+                "check thinking settings and max_tokens"
+            )
         self.last_raw_response = content
         if self._request_parameters is not None and self._request_parameters.response_format == 'json_object':
             content, self.last_response_conversion = unwrap_think_json(content)
@@ -242,6 +249,9 @@ class OpenAIChatClient(BaseChatClient):
                               "wire": self._request_parameters.wire(max_tokens),
                               "contract": self._request_parameters.model_dump(mode="json")}
         request_config['response_adapter'] = RESPONSE_FORMAT_VERSION
+        if self._enable_thinking is not None:
+            payload["enable_thinking"] = self._enable_thinking
+            request_config["enable_thinking"] = self._enable_thinking
         for number in range(1, call.policy.max_attempts + 1):
             started = datetime.now(timezone.utc)
             usage = Usage(completeness='missing', missing_reason='request_not_completed')
