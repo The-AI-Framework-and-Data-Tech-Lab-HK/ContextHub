@@ -8,37 +8,32 @@ and forgetting decisions, condition binding, invalidation, repair, retrieval, an
 context assembly. The benchmark adapter handles data conversion, official answer
 templates, scoring, and experiment reports. The core does not read task types,
 gold answers, or benchmark graph labels.
-The shared-core refactor did not integrate MemDerive or alter maintenance prompts.
-See memory-research/memory-core-pl001-20261026.txt for its pl_001 live-model
-experiment and pre-commit regression results. That experiment predates the joint
-extraction change described in memory-research/joint-extraction-20261026.txt.
+MemDerive also uses this core; its adapter converts event sources and delegates
+evaluation to the pinned official evaluator. Setup is documented in
+integrations/memderive/README.md. MEME setup and historical results are in
+experiments/meme32k/README.md and docs/memory-research/MEME-32K-EXPERIMENTS.md.
 
-Extraction confirms candidate rules, extracts independent content and identifies
-actual forgetting requests in one full-session LLM request. Case-insensitive
-standalone if and remove/forget/delete hints form separate candidate groups.
-Rule hints exclude recognized code regions: Markdown fences and inline code,
-HTML pre/code elements, bare Python conditional lines and braced if lines.
-The filter preserves original source offsets and the full conversation. Prose
-explaining code remains eligible for semantic screening; syntax alone does not
-decide whether it establishes a user rule. Forgetting hints are unchanged.
-Optional Jev screening uses one request with separate three-way questions:
-rule/not_rule/unclear and forget/not_forget/unclear. Each policy and its detailed
-criteria appear once in shared state. Positive and unclear candidates survive.
-Numeric source offsets stay in audit logs; multi-if sentences use <target> tags.
-The extractor receives selected source sentences under accepted_candidates.rules
-and accepted_candidates.forget_requests. It confirms only candidates in the
-corresponding group; full messages provide adoption, reference and scope context,
-not additional rule or forgetting candidates. Jev-rejected sentences stay excluded,
-including when another sentence in the same message survives. Without Jev, all
-program candidates enter these groups. An empty group forbids output items of
-that type, enforced by the parser; forgetting requests without a screening keyword
-are not discovered by the joint extractor.
+Extraction and maintenance
+--------------------------
+The extractor depends on candidate_gate_backend. The default llm path uses the
+joint Extractor: one session request returns an ordered items array containing
+rule, content and forget_request entries. It receives program-selected rule and
+forgetting candidates and validates their source message numbers. Code regions
+are excluded from rule hints; natural-language policies need not contain "if".
 
-The model returns one items array with type=rule/content/forget_request, directly
-in source conversation order. The parser validates the whole array atomically and
-preserves its order; there is no numeric order field, regrouping or rules-first
-pass. Only content has temporal_scope. Forgetting requests are recorded in session
-output, never inserted as facts.
+The jev candidate gate selects SplitExtractor, as used by the retained k60 MEME
+checkpoint. Jev screens rule and forgetting candidates first. Separate LLM
+branches confirm forgetting requests, extract facts and extract structured rules;
+empty candidate groups skip their respective branches. Fact extraction does not
+turn conditional consequences or pasted editing tasks into asserted facts.
+Jev classifies fact temporal scopes. Assistant-proposed rules require a later
+cited user reply and an additional adoption check before acceptance. Items are
+ordered by their latest source message, including adoption evidence.
+
+Both paths preserve subject, scope, time, uncertainty and source attribution.
+Forgetting requests are execution instructions, never stored as facts. The
+prompt inventory in prompts/README.md describes the active files. These
+contracts constrain processing; they do not guarantee model judgment quality.
 
 With p2_direct_backend=jev, explicit verbatim memory requests are routed to inform
 by the program: an imperative Remember/Please remember this/these/the following
@@ -66,9 +61,7 @@ basis-reference invalidation still propagate downstream changes.
 Forgetting bypasses content classification, retrieves old disclosures at execution
 time, confirms deletion scope, and marks selected matters and all versions deleted.
 It reuses the prepared query embedding without a redundant generic candidate search.
-The shared-activity deletion policy (including the James cooking example) remains
-in p2_forget_scope.txt. See memory-research/forget-batch-flow-20261026.txt for
-implementation details and validation limits.
+The shared-activity deletion policy is defined in p2_forget_scope.txt.
 
 P1 checks an existing rule only against newly accepted, unlinked fact matters
 whose retrieval pool contained that rule. Known condition/affected endpoints are
@@ -99,19 +92,25 @@ configure proxy timeouts accordingly.
 
 Context requests contain namespace and query, with optional mode and max_chars:
   auto: Route by question text, without reading benchmark labels.
-  answer: Valid current facts.
-  policy: Valid facts, with conditional rules listed separately.
+  answer: Current evidence, with facts and conditional rules rendered separately.
+  policy: Current evidence for policy or conditional questions.
   history: Usable historical facts; deleted or explicitly invalidated statements
            are excluded from evidence.
 The context field can be passed directly to the application's answering model.
 The items field includes memory version references, types, statuses, derivation
-bases, and source_sessions. Provenance currently identifies input batches, not
-individual message event IDs.
+bases, source_sessions, and source_messages as {session_seq, message_no} pairs.
+Derived memories follow their versioned premises recursively. These are
+model-attributed source coordinates; adapters map them to external event IDs.
 max_chars limits only the context string and preserves complete entries rather
 than cutting facts or rules. It excludes metadata such as items and is not a token
 budget. budget_exhausted indicates whether the budget excluded any material.
-Queries make embedding requests; the core does not generate the application's
-final answer.
+Queries make embedding requests and, when answer_selection_backend=jev, a Jev
+selection request over the retrieved candidate union. Jev retains up to 15 items
+with usefulness >= 0.5. The retained k60 experiment uses text/vector limits of
+60 for answer/policy/history candidates; those limits are not the final item cap
+or a universal configuration default. Rules can carry affected-fact status so
+their text does not imply an obsolete consequence is a current fact. The core
+returns context; the application generates its final answer.
 
 Deployment
 ----------
@@ -132,9 +131,11 @@ create the schema and pgvector extension. Set it to false after initialization i
 desired. Existing schemas are checked for matching embedding models, dimensions,
 prefixes, and full-text search configuration.
 
-The default flow uses an LLM. To use the existing Jev experiment paths, set
-candidate_gate_backend, p1_backend, and p2_direct_backend to jev as needed, and explicitly
-provide jev_retry and TYPESAFE_API_KEY. p1_jev_threshold is configurable.
+The default flow uses an LLM with RRF context selection. To enable Jev paths,
+set candidate_gate_backend, p1_backend, p2_direct_backend and/or
+answer_selection_backend to jev, and provide jev_retry and TYPESAFE_API_KEY.
+p1_jev_threshold is configurable. Enabling the candidate gate also selects the
+split extractor; enabling only another Jev component does not.
 Applications and MEME share component implementations but can use different model
 parameters; sharing the core does not imply identical scores across configurations.
 
@@ -145,9 +146,10 @@ KNOWLEDGE_ENABLED/KNOWLEDGE_CONFIG_PATH settings have been removed from the publ
 interface. Replace the settings with MEMORY_* above. MemoryService's former
 automatic maintenance path using injected discovery, detection, and extractor
 components has also been removed, without a compatibility layer.
-Historical experiments still use internal knowledge research components, so those
-components have not been deleted wholesale. Examples and tests for the old public
-interface have been replaced with SDK-to-HTTP-to-core-to-database coverage.
+Historical experiments still use internal knowledge research components. The
+S2-S6 contract documents describe that separate implementation and its internal
+interfaces; they are not setup instructions for client.memory. Its event barrier
+is Alembic revision 012, following upstream's revision 011 for document chunks.
 
 client.memory.add/list/promote still store, list, and share manually supplied
 content using the existing permissions flow. Memories managed through ingest live
@@ -183,7 +185,8 @@ For an existing research database, stop all clients, back it up, and explicitly 
   MEMORY_DATABASE_URL=... python -m contexthub.memory.migrate_research
 The migration moves tables and renames scope fields in one transaction, preserving
 memory IDs, versions, provenance, configuration, and original call records.
-The new core does not silently create an empty store alongside an old schema.
-This command was validated only on temporary databases, not run against the user's
-experiment databases. Historical outputs and frozen source snapshots are unchanged.
-Old programs should no longer connect to a migrated database.
+This command migrates the earlier research namespace; it is not a general schema
+upgrade tool. Existing databases without the current message-provenance contract
+need a fresh database. The core rejects incompatible schemas rather than silently
+creating an empty store. Preserve old experiment databases and frozen sources;
+old programs should no longer connect to a migrated database.

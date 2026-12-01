@@ -1,5 +1,7 @@
 # MEME-32k accuracy, token usage, and API cost comparison
 
+This is the historical November 22 comparison, using the answer/judge protocols below. Later Luna and k60 results are recorded in the [experiment index](MEME-32K-EXPERIMENTS.md) and should not be substituted into these rows. Links into `outputs/` identify local artifacts, which are not included in a fresh clone.
+
 ContextHub scored **65.82%** on the six-task mean and passed **448/694** items. MD-flat led the four local DeepSeek baselines at **49.11%**. The largest gap between ContextHub and MD-flat was in Tracking (Tr), at **81% versus 31%**. Their Cascade (Cas) scores were **65.24% versus 31.71%**. LLM-Wiki led in Aggregation (Agg) and Absence (Abs).
 
 ContextHub used **58.45 million** known API tokens and had an estimated API cost of **$10.75** for the 100 scored episodes, including judging. Jev contributed **46.8%** of the known tokens and **9.5%** of the estimate. MD-flat and Mem0 cost less. Graphiti and LLM-Wiki each cost more than three times as much. [ContextHub report](../../outputs/meme32k-repair-full-20261105-r2/report.txt) · [Local baseline report](../../outputs/meme32k-baselines-deepseek-99-20261121-r1/report.md)

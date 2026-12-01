@@ -1,10 +1,12 @@
-# MEME-32k 100 例实验索引
+# MEME-32k 100-case experiment index
 
 Reproduction instructions and pinned historical source tags: [MEME-32k reproduction](../../experiments/meme32k/README.md). Adding this entry point is not a new 100-case experiment.
 
 [MEME-32k comparison of ContextHub, four DeepSeek baselines, and the published results](MEME-32K-COMPARISON-20261122.md) covers task scores, token use by stage, and API cost estimates for the completed runs.
 
-This index records completed 100-case MEME-32k experiments, including fresh full flows and saved-material answer/scoring replays. Other benchmark versions use separate indexes. Last updated: 2026-12-01. All precise times use Hong Kong time (UTC+8).
+This index records completed 100-case MEME-32k experiments, including fresh full flows and saved-material answer/scoring replays. Other benchmark versions use separate indexes. Last updated: 2026-12-02 (documentation cleanup; no new run). All precise times use Hong Kong time (UTC+8).
+
+**Artifact availability.** Links into `outputs/` identify preserved local reports and are not included in a fresh clone. The checked-in checkpoint records summarize the retained source/configuration; raw artifacts must be obtained separately from the experiment owner. See [the research archive notes](README.md#historical-artifacts).
 
 <!-- meme32k-luna-reanswer-full-20261127-r1 complete -->
 <!-- meme32k-k60-full100-20261130-r1 complete -->
@@ -12,7 +14,7 @@ This index records completed 100-case MEME-32k experiments, including fresh full
 
 **538/694 (77.52%), six-task mean 77.29%; all100 cases complete.** This result reuses the32 completed k60 cases (172/220) and adds68 fresh end-to-end cases (366/474). It is a complete composite benchmark result, not a fresh100 or an untouched100-case holdout.
 
-**Code checkpoint, 2026-12-01.** The restored source is committed with a
+**Code checkpoint, 2026-12-01.** Commit `79f108b7e167e7a8f5d520cbea8698f5df853447` preserves the restored source with a
 [checkpoint record](checkpoints/meme32k-k60-full100-20261130-r1/checkpoint.json)
 and the experiment's exact [286-file source manifest](checkpoints/meme32k-k60-full100-20261130-r1/source-sha256.json).
 All manifest files matched the frozen experiment; restoration checks passed
@@ -72,7 +74,7 @@ All score counts below use the same 694-item denominator. Cas/Del/Abs require pa
 [Full report](../../outputs/meme32k-luna-reanswer-full-20261127-r1/report.txt) · [Scores, task breakdowns and usage](../../outputs/meme32k-luna-reanswer-full-20261127-r1/summary.json) · [All old/new answers and judgments](../../outputs/meme32k-luna-reanswer-full-20261127-r1/question-results.json) · [Verification](../../outputs/meme32k-luna-reanswer-full-20261127-r1/verification.json) · [Semantic review](../../outputs/meme32k-luna-reanswer-full-20261127-r1/semantic-review.json) · [Recovery record](../../outputs/meme32k-luna-reanswer-full-20261127-r1/recovery.json)
 
 
-**October 23 answer-format result.** **B 方案把当前事实 JSON 换成原文逐条换行后，100 例总分为 432/694（62.25%），比此前 A 版多 1 题；Agg 为 32/100。历史题增加的 3 分全部来自输入未变的重跑差异，且出现精确复述和旧风格指令干扰的回归，暂不支持直接替换默认格式。成功请求的回答输入 token 减少 24.50%；重试缺失用量，不能直接当作账单降幅。**
+**October 23 answer-format result.** **Replacing current-fact JSON with one original fact per line scored 432/694 (62.25%) across 100 cases, one item above A; Agg was 32/100. All three gains on history questions came from reruns with unchanged inputs. Exact-recall and old-style-instruction regressions did not support adopting the format as the default. Successful-answer input tokens fell 24.50%, but missing retry usage prevents treating this as a bill reduction.**
 
 ## Completed OpenLux GPT-4.1-mini memory run — 2026-11-20
 
@@ -112,7 +114,7 @@ Version: `codex/memory-research`, HEAD `532b6d022a2e9e3ecd1b07b0ff6439f6ee7ba3d3
 
 All **104 attempts, 312 phase snapshots and 2,184 table exports** are preserved and verified, including six discarded attempts and their costs. Global active cases peaked at three, then concurrency was reduced to two following DeepSeek timeouts without interrupting active cases. All execution processes exited and the shared reservation was released. Known DeepSeek usage estimates USD 9.974561, including USD 0.608349 from discarded attempts; 79 requests lack usage, other providers' fees are unknown, and no verified bill is claimed. The run crossed a peak-price window and kept the same model/results.
 
-See the [report](../../outputs/meme32k-repair-full-20261105-r2/history/delivery-98-20261106T020239Z/report.txt), [per-question results](../../outputs/meme32k-repair-full-20261105-r2/history/delivery-98-20261106T020239Z/analysis/question-results.json), [all matched gains/losses](../../outputs/meme32k-repair-full-20261105-r2/history/delivery-98-20261106T020239Z/analysis/score-changes.json), [semantic evidence review](../../outputs/meme32k-repair-full-20261105-r2/history/delivery-98-20261106T020239Z/analysis/reviewed-evidence.json), [all-attempt material index](../../outputs/meme32k-repair-full-20261105-r2/history/delivery-98-20261106T020239Z/all-attempts-reusable-index.json), [verification](../../outputs/meme32k-repair-full-20261105-r2/history/delivery-98-20261106T020239Z/artifact-verification.json), [provider/model/stage usage](../../outputs/meme32k-repair-full-20261105-r2/history/delivery-98-20261106T020239Z/analysis/usage-by-provider-model-stage.json), and [reuse guide](../../outputs/meme32k-repair-full-20261105-r2/history/delivery-98-20261106T020239Z/REUSE.txt). A completed 100-case entry remains pending valid resolution of `pl_006` and `pl_012` under an authorized protocol; update this index if that scope is later completed. Historical records below are preserved.
+See the [report](../../outputs/meme32k-repair-full-20261105-r2/history/delivery-98-20261106T020239Z/report.txt), [per-question results](../../outputs/meme32k-repair-full-20261105-r2/history/delivery-98-20261106T020239Z/analysis/question-results.json), [all matched gains/losses](../../outputs/meme32k-repair-full-20261105-r2/history/delivery-98-20261106T020239Z/analysis/score-changes.json), [semantic evidence review](../../outputs/meme32k-repair-full-20261105-r2/history/delivery-98-20261106T020239Z/analysis/reviewed-evidence.json), [all-attempt material index](../../outputs/meme32k-repair-full-20261105-r2/history/delivery-98-20261106T020239Z/all-attempts-reusable-index.json), [verification](../../outputs/meme32k-repair-full-20261105-r2/history/delivery-98-20261106T020239Z/artifact-verification.json), [provider/model/stage usage](../../outputs/meme32k-repair-full-20261105-r2/history/delivery-98-20261106T020239Z/analysis/usage-by-provider-model-stage.json), and [reuse guide](../../outputs/meme32k-repair-full-20261105-r2/history/delivery-98-20261106T020239Z/REUSE.txt). At the original close, completion of `pl_006` and `pl_012` was still pending; the completed 100-case entry above records their subsequent original-request answer completion. This earlier 98-case record remains unchanged in scope.
 
 ## Incomplete full-run notice — 2026-11-04
 
@@ -122,69 +124,86 @@ The valid 99-case subtotal is **398/686 (58.02%)**, with a **59.66% six-category
 
 Version: `codex/memory-research`, HEAD `532b6d022a2e9e3ecd1b07b0ff6439f6ee7ba3d3` plus frozen uncommitted changes; JEV selection policy SHA256 `288577cf4cdd8ffe0aced2c1f1d636cbdb7f1337e92a2ea3622aea29d4087559`. Fresh memory construction, ordered before/after answering and official scoring were attempted for every case. All 101 attempts, 303 phase snapshots, source mappings, vectors, candidates, raw calls and failures are preserved and verified. See the [reusable materials index](../../outputs/meme32k-full-20261103-r1/reusable-materials-index.json), [verification](../../outputs/meme32k-full-20261103-r1/artifact-verification.json), and [usage](../../outputs/meme32k-full-20261103-r1/analysis/usage.json). A completed 100-case entry remains pending a valid resolution of `pl_049`; no full score is claimed.
 
-## 100 例实验对比
+## Historical 100-case comparisons
 
-原始基线运行了完整流程；后续三次全量实验复用基线中每道题当时保存的材料，同时重答前测、后测并重新评分，没有重跑记忆整理、检索或向量模型。重答均使用 gpt-4.1-mini 回答、gpt-4o 评分，沿用 OpenLux，最多 4 个 case 并行。以下全量实验均已完成。
+The original baseline ran the full flow. The following three answer replays
+reused each question's saved materials for both pretests and posttests, without
+repeating memory construction, retrieval or embeddings. They used OpenLux
+GPT-4.1-mini answers, GPT-4o judgments and at most four concurrent cases.
+All runs in this table completed their stated 100-case scope.
 
-| 时间 | 实验内容与范围 | 总分 | 聚合题 Agg | 耗时与报告 |
+| Time, Hong Kong (UTC+8) | Change and scope | Score | Aggregation (Agg) | Duration and local report |
 | --- | --- | --- | --- | --- |
-| 2026-11-19 21:52:40–2026-11-20 10:10:04 Hong Kong (UTC+8) | **OpenLux GPT-4.1-mini memory**, 100 fresh cases, JEV unchanged | **230/694 (33.14%), six-task mean 34.31%** | **31/100** | 12.29 h · [report](../../outputs/meme32k-openlux-mini-20261119-r1/report.txt) |
-| 2026-11-05 18:28:15—2026-11-06 09:36:43; answer completion 11-06 10:13:26—10:13:30 (Hong Kong) | **Repaired frozen version, 100 cases**: 98 complete fresh flows plus two fixed attempt01 ER answers completed by reuse of original materials; no memory rebuild or prompt/model/scoring change during completion | **448/694, 64.55%**; six-category mean **65.82%** | **43/100** | Original stage 15.141 h; two-answer completion 4.290 s; [report](../../outputs/meme32k-repair-full-20261105-r2/report.txt) |
-| 2026-10-23 16:45:35—17:09:31 | **B 原文逐条换行**：100 例；官方模板不变，当前事实去掉 JSON 外壳，事实原文、顺序不变；历史材料原样保留 | **432/694，62.25%** | **32/100**；值班、文档 0/25 | 23.92 分钟；[报告](../../outputs/answer-format-full100-20261023/report.txt) |
-| 2026-10-23 14:37:38—14:56:41 | **纯官方模板**：100 例；把完整回答模板换成 MD-Flat 的 Unified answer prompt，移除附加指导 | **431/694，62.10%** | **30/100**；值班、文档 0/25 | 19.06 分钟；[报告](../../outputs/official-answer-replay-20261023/report.txt) |
-| 2026-10-23 11:16:26—11:37:05 | **首版通用指导**：100 例；强调范围内答全、保留限定、不能拿相近事实代答 | **437/694，62.97%** | **32/100**；值班、文档 0/25 | 20.65 分钟；[报告](../../outputs/answer-guidance-replay-20261023/report.txt) |
-| 2026-10-21—22，22 日汇总 | **原始完整流程基线**：100 例；DeepSeek low 维护，官方回答模板加原有指导 | **436/694，62.82%** | **28/100**；值班、文档 0/25 | [报告](../../outputs/deepseek-final100-20261022/report.txt)、[最终运行选择表](../../outputs/deepseek-final100-20261022/cases.json) |
+| 2026-11-19 21:52:40–2026-11-20 10:10:04 | **OpenLux GPT-4.1-mini memory**, 100 fresh cases, JEV unchanged | **230/694 (33.14%), six-task mean 34.31%** | **31/100** | 12.29 h · [report](../../outputs/meme32k-openlux-mini-20261119-r1/report.txt) |
+| 2026-11-05 18:28:15—2026-11-06 09:36:43; answer completion 11-06 10:13:26—10:13:30 | **Repaired frozen version, 100 cases**: 98 complete fresh flows plus two fixed attempt01 ER answers completed from original materials; no memory rebuild or prompt/model/scoring change during completion | **448/694, 64.55%**; six-task mean **65.82%** | **43/100** | Original stage 15.141 h; two-answer completion 4.290 s; [report](../../outputs/meme32k-repair-full-20261105-r2/report.txt) |
+| 2026-10-23 16:45:35—17:09:31 | **B: one original fact per line**, 100 cases; official template unchanged, JSON wrapper removed from current facts, original wording/order preserved, history unchanged | **432/694, 62.25%** | **32/100**; on-call/document questions 0/25 | 23.92 min · [report](../../outputs/answer-format-full100-20261023/report.txt) |
+| 2026-10-23 14:37:38—14:56:41 | **Official template only**, 100 cases; MD-Flat Unified answer prompt replaces the answer template, with extra guidance removed | **431/694, 62.10%** | **30/100**; on-call/document questions 0/25 | 19.06 min · [report](../../outputs/official-answer-replay-20261023/report.txt) |
+| 2026-10-23 11:16:26—11:37:05 | **Initial general guidance**, 100 cases; answer all requested items, retain qualifications and avoid substituting nearby facts | **437/694, 62.97%** | **32/100**; on-call/document questions 0/25 | 20.65 min · [report](../../outputs/answer-guidance-replay-20261023/report.txt) |
+| 2026-10-21—22, summarized on October 22 | **Original full-flow baseline**, 100 cases; DeepSeek low maintenance, official answer template with the earlier extra guidance | **436/694, 62.82%** | **28/100**; on-call/document questions 0/25 | [report](../../outputs/deepseek-final100-20261022/report.txt) · [selected runs](../../outputs/deepseek-final100-20261022/cases.json) |
 
-重答实验的时间范围来自实际请求的开始、结束记录。三次全量重答均未同期再跑对照组，差异包含生成与评分波动，不能当作严格的单变量因果结论。值班、文档题还存在问句范围与标准答案范围的讨论；未覆盖 gold 不直接等同于已确认的系统故障。
+Replay times come from actual request start/end records. None of the three replays
+reran its control concurrently; generation and judge variation prevent a strict
+single-variable causal interpretation. On-call/document questions also have
+question-versus-gold scope ambiguities. Missing a gold item alone is not a
+confirmed system defect.
 
-### B 原文逐条换行的详细记录
+### B: original facts separated by newlines
 
-| 任务 | A：官方模板 + JSON | B：官方模板 + 原文换行 | 变化 | 题数 |
+| Task | A: official template + JSON | B: official template + original lines | Change | Items |
 | --- | --- | --- | --- | --- |
-| ER 精确复述 | 99 | 97 | -2 | 100 |
-| Agg 聚合 | 30 | 32 | +2 | 100 |
-| Tr 历史追踪 | 66 | 69 | +3 | 100 |
-| Del 删除 | 55 | 57 | +2 | 100 |
-| Cas 级联更新 | 121 | 121 | 0 | 164 |
-| Abs 失效后应答未知 | 60 | 56 | -4 | 130 |
-| 逐题合计 | 431/694，62.10% | 432/694，62.25% | +1 题 | 694 |
-| 六类等权平均 | 61.66% | 61.98% | +0.32 个百分点 | — |
+| ER | 99 | 97 | -2 | 100 |
+| Agg | 30 | 32 | +2 | 100 |
+| Tr | 66 | 69 | +3 | 100 |
+| Del | 55 | 57 | +2 | 100 |
+| Cas | 121 | 121 | 0 | 164 |
+| Abs | 60 | 56 | -4 | 130 |
+| Item total | 431/694, 62.10% | 432/694, 62.25% | +1 | 694 |
+| Six-task mean | 61.66% | 61.98% | +0.32 percentage points | — |
 
-- **改动和复用范围**：1,088 份当前事实输入去掉 JSON 外壳，以换行连接每条原文；100 份历史输入不变。不删无关材料、不改写或分组，原文内部换行保留。只有回答和评分调用，生产代码和提示词未改。见[方案说明](../../outputs/answer-format-full100-20261023/protocol.txt)、[运行配置](../../outputs/answer-format-full100-20261023/manifest.json)。
-- **回答变化**：10 题由未通过变通过，9 题反向变化。Agg 实际补齐了 `pl_003` 的徒步俱乐部、`pl_044` 的跑步俱乐部、`sw_024` 的分支策略及默认分支；`pl_007` 则漏掉了跑步俱乐部。目标项覆盖 198→205/300。15 道值班题仍 0/15，10 道文档题仍 0/10；这些题的范围歧义须另行判断，不能只为覆盖标准答案修改系统。
-- **不能算作格式收益的分差**：Tr 的 3 道升分题输入都未变。`pl_026`、`pl_032` 答案也逐字相同，仅 judge 改分；`sw_016` 同样输入下生成顺序发生变化。真正改了排版的 594 道后测按原评分合计 365→363，仅作诊断拆分，不替代官方总分。见[相同答案改分](../../outputs/answer-format-full100-20261023/same-answer-judge-changes.json)、[未改输入的分差](../../outputs/answer-format-full100-20261023/unchanged-input-score-changes.json)。
-- **回归与评测疑点**：`sw_003`、`sw_031` 的完整日志在输入中，但回答少了整行；`sw_005` 新增 6 次额外人物点评，A 中没有。部分 Abs/Del 仍拿相近属性代答或生成无依据的值；judge 多次错误地把这些值称为“被删除的旧值”。`pl_012` 回答 apartment 有材料依据，但 gold 要求未知，需另查时间关系，不能直接认定回答胡编。既有 10 项数据冲突照常保留官方判分并单列。见[人工复核](../../outputs/answer-format-full100-20261023/manual-audit.txt)、[退步题](../../outputs/answer-format-full100-20261023/regressions.json)、[数据冲突](../../outputs/answer-format-full100-20261023/dataset-conflicts.json)。
-- **耗时、调用与用量**：1,188 次回答、988 次模型评分全部成功，另有 200 道 ER 确定性匹配。3 次回答失败尝试和 10 次 judge 超时均经重试恢复，实际请求分别为 1,191 和 998 次；无最终失败。成功回答的输入 token 953,364→719,833，减少 24.50%；失败尝试缺少用量，不能直接换算完整账单。23.92 分钟，实际请求并发峰值 4。全部实际请求、原始响应和来源哈希核验通过，见[核验汇总](../../outputs/answer-format-full100-20261023/summary.json)。
-- **结论**：B 减少了已知输入 token，但本轮没有证明整体质量更好；暂不将其写入默认回答流程。若继续研究，应围绕通用的条目和多行引文边界、事实与旧行为要求的区分开展受控对照，并检查全部题型回归。
+- **Change and reuse:** 1,088 current-fact inputs lost their JSON wrapper; 100 history inputs stayed unchanged. No facts were removed, rewritten or grouped, and internal newlines were preserved. Only answers/judgments were rerun; production code/prompts were unchanged. [Protocol](../../outputs/answer-format-full100-20261023/protocol.txt) · [configuration](../../outputs/answer-format-full100-20261023/manifest.json).
+- **Answer changes:** 10 gains and 9 losses. Agg recovered the hiking club in `pl_003`, running club in `pl_044`, and branch policy/default branch in `sw_024`, but lost the running club in `pl_007`. Target coverage rose 198→205/300. On-call remained 0/15 and documents 0/10; resolve scope ambiguities separately rather than tuning solely to gold coverage.
+- **Changes unrelated to formatting:** all three improved Tr inputs were unchanged. `pl_026` and `pl_032` also had identical answers but different judgments; `sw_016` generated a different order. The 594 reformatted posttests scored 365→363, a diagnostic subtotal rather than a replacement official score. [Identical-answer judge changes](../../outputs/answer-format-full100-20261023/same-answer-judge-changes.json) · [unchanged-input changes](../../outputs/answer-format-full100-20261023/unchanged-input-score-changes.json).
+- **Regressions and scoring questions:** `sw_003` and `sw_031` omitted whole log lines present in their inputs; `sw_005` added six unsolicited character comments. Some Abs/Del answers substituted nearby attributes or unsupported values, sometimes incorrectly described by the judge as deleted old values. The apartment answer in `pl_012` had supporting material despite unknown gold; temporal scope needs review. The existing 10 dataset conflicts retain official judgments with separate evidence. [Manual audit](../../outputs/answer-format-full100-20261023/manual-audit.txt) · [regressions](../../outputs/answer-format-full100-20261023/regressions.json) · [dataset conflicts](../../outputs/answer-format-full100-20261023/dataset-conflicts.json).
+- **Time, calls and usage:** all 1,188 answers and 988 model judgments completed, plus 200 deterministic ER checks. Three answer failures and 10 judge timeouts recovered, giving 1,191 and 998 actual requests respectively, with no terminal failures. Successful-answer input tokens fell 953,364→719,833 (24.50%); failed-attempt usage was missing, so this is not a complete bill estimate. Elapsed time was 23.92 minutes, peak request concurrency four. Actual requests, raw responses and source hashes were verified. [Summary](../../outputs/answer-format-full100-20261023/summary.json).
+- **Conclusion at the time:** B reduced known input tokens without demonstrating better overall quality and was not adopted as the default answer flow. Further comparisons should test general item/multiline-quotation boundaries and facts versus old behavioral instructions, with regression checks across all tasks.
 
-### 此前纯官方模板（A）的详细记录
+### A: official template without extra guidance
 
-| 任务 | 原始基线 | 首版通用指导 | 纯官方模板 | 题数 |
+| Task | Original baseline | Initial general guidance | Official template only | Items |
 | --- | --- | --- | --- | --- |
-| ER 精确复述 | 99 | 99 | 99 | 100 |
-| Agg 聚合 | 28 | 32 | 30 | 100 |
-| Tr 历史追踪 | 70 | 68 | 66 | 100 |
-| Del 删除 | 58 | 56 | 55 | 100 |
-| Cas 级联更新 | 121 | 121 | 121 | 164 |
-| Abs 失效后应答未知 | 60 | 61 | 60 | 130 |
-| 逐题合计 | 436/694 | 437/694 | 431/694 | 694 |
-| 六类等权平均 | 62.49% | 62.62% | 61.66% | — |
+| ER | 99 | 99 | 99 | 100 |
+| Agg | 28 | 32 | 30 | 100 |
+| Tr | 70 | 68 | 66 | 100 |
+| Del | 58 | 56 | 55 | 100 |
+| Cas | 121 | 121 | 121 | 164 |
+| Abs | 60 | 61 | 60 | 130 |
+| Item total | 436/694 | 437/694 | 431/694 | 694 |
+| Six-task mean | 62.49% | 62.62% | 61.66% | — |
 
-Cas、Abs、Del 必须前后测都正确；ER、Agg、Tr 按后测计分。逐题合计与六类等权平均是不同口径，不混用。已知评测数据冲突仍保留官方判分，另外列证据。
+Cas/Abs/Del require both pretest and posttest passes; ER/Agg/Tr use posttests.
+Item accuracy and the equal-weight six-task mean are distinct metrics. Known
+dataset conflicts retain official judgments, with evidence recorded separately.
 
-- **改了哪里**：[answer_guidance.txt](../../prompts/answer_guidance.txt) 保存完整官方模板；[runner.py](../../integrations/memebench/memory_research/runner.py) 只套用一次，避免重复包模板。实验时的[模板快照](../../outputs/official-answer-replay-20261023/answer_guidance.txt)与[独立代码差异](../../outputs/official-answer-replay-20261023/code-changes.diff)固定保存，今后代码改变也不影响追溯。
-- **实际调用**：回答 1,188 次，评分 988 次，全部成功，无重试。ER 使用确定性匹配，不额外调用评分模型。核对确认只有回答和评分请求；原始材料、顺序与冻结来源文件未变。见[核验汇总](../../outputs/official-answer-replay-20261023/verified-summary.json)和[运行配置](../../outputs/official-answer-replay-20261023/manifest.json)。
-- **观察到的未覆盖项**：15 道值班题全部未答手册，另有 12 道未答告警；10 道文档题仍只答主文档入口。相关事实已在回答输入中，但后续讨论指出问句与 gold 可能存在范围歧义，不能仅据此认定系统故障。Agg 目标项覆盖为 198/300，原始为 191/300、首版指导为 200/300，不能用部分覆盖代替整题通过率。
-- **评分问题**：与两个历史版本对照，有 3 个不同阶段题出现答案相同但判分不同；相对首版指导是 2 题，一升一降。另有日期格式、评分理由不准确等问题，见[人工复核](../../outputs/official-answer-replay-20261023/manual-audit.txt)、[相同答案改分](../../outputs/official-answer-replay-20261023/same-answer-judge-changes.json)和[数据冲突](../../outputs/official-answer-replay-20261023/dataset-conflicts.json)。
-- **结论与当前状态**：没有看到这次改动解决代表性聚合遗漏；不能把小幅升降全部归因于模板。按用户要求保留纯官方模板。它统一了与 MD-Flat 的回答提示词，双方的维护模型、材料、检索方式和供应商仍不一致，不能称为完整受控系统对比。
+- **Change:** [answer_guidance.txt](../../integrations/memebench/memory_research/prompts/answer_guidance.txt) contains the complete official template, formatted once by [runner.py](../../integrations/memebench/memory_research/runner.py). The historical [template snapshot](../../outputs/official-answer-replay-20261023/answer_guidance.txt) and [code diff](../../outputs/official-answer-replay-20261023/code-changes.diff) preserve that run independently of later edits.
+- **Calls:** 1,188 answers and 988 judgments completed without retries. ER used deterministic matching. Only answer/judge calls ran; original materials, order and frozen sources were unchanged. [Verified summary](../../outputs/official-answer-replay-20261023/verified-summary.json) · [configuration](../../outputs/official-answer-replay-20261023/manifest.json).
+- **Uncovered items:** all 15 on-call questions omitted the handbook, 12 also omitted alerts, and all 10 document questions returned only the main document entry. Relevant facts were supplied, but question/gold scope ambiguity prevents treating each omission as a proven system defect. Agg target coverage was 198/300, versus 191/300 originally and 200/300 with initial guidance; partial coverage is not whole-question accuracy.
+- **Scoring issues:** three question/phase instances across the two historical comparisons had identical answers but different judgments; two relative to initial guidance, one gain and one loss. Date-format and judge-rationale issues are documented separately. [Manual audit](../../outputs/official-answer-replay-20261023/manual-audit.txt) · [identical-answer judge changes](../../outputs/official-answer-replay-20261023/same-answer-judge-changes.json) · [dataset conflicts](../../outputs/official-answer-replay-20261023/dataset-conflicts.json).
+- **Conclusion at the time:** representative aggregation omissions persisted; small score differences cannot all be attributed to the template. The official template was retained. Matching MD-Flat's answer prompt did not equalize maintenance models, supplied material, retrieval or providers, so this was not a controlled whole-system comparison.
 
-首版通用指导有 1 次回答过滤失败、3 次评分超时重试，详见该轮报告；本次纯官方模板全部调用成功。
+The initial-guidance replay had one filtered answer attempt and three judge
+timeouts recovered by retry. The official-template-only replay had no failed calls.
 
-## 后续如何登记
+## Recording future experiments
 
-每完成一次 MEME-32k 全部 100 个 case 的实验，主动在上表新增一行，记录时间、改动内容、复用范围、得分、耗时和报告链接。原始运行或重答须明确区分，计分口径保持一致。小样本对照、局部探针和诊断分析不纳入此索引；原始报告各自保留。
+After each complete 100-case MEME-32k experiment, add its actual Hong Kong time,
+changes, executed/reused stages, completion status, scoring protocol, duration and
+report references. Distinguish full-flow runs from answer/scoring replays. Preserve
+all original reports and historical scores, including regressions. Small probes
+and partial diagnostics retain their own reports outside this index.
 
-这项登记要求已写入项目根目录的 [AGENTS.md](../../AGENTS.md)：完成实验时自动更新，并在交付结果时提醒用户索引已更新，无需用户再次提出。
+[AGENTS.md](../../AGENTS.md) requires updating this index proactively and linking
+it when delivering a completed experiment. Other dataset versions need their own
+indexes. This documentation cleanup is not a new experiment.
 
 <!-- meme32k-baselines-deepseek-99-20261121-r1/md-flat complete -->
 ## md-flat with official DeepSeek V4.1 Flash

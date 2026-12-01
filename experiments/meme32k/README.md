@@ -9,8 +9,15 @@ For the external Table 2 systems with DeepSeek V4.1 Flash, see the
 
 ## Choose the version
 
-- `codex/memory-research`: current implementation, including joint extraction and
-  explicit forgetting. It has **not** completed a new full 100-case live evaluation.
+- `79f108b7e167e7a8f5d520cbea8698f5df853447`: frozen source checkpoint for
+  `meme32k-k60-full100-20261130-r1`, **538/694 (77.52%)**, six-task mean **77.29%**.
+  This result combines 32 reused cases and 68 fresh end-to-end cases. It uses
+  split extraction, k60 answer retrieval, Jev selection, and Luna Responses
+  answering/judging. See the [configuration and source manifest](../../docs/memory-research/checkpoints/meme32k-k60-full100-20261130-r1/checkpoint.json).
+- `codex/memory-research`: current integration branch, including subsequent
+  upstream merges and documentation cleanup. A later commit is not a new
+  benchmark result; consult the [experiment index](../../docs/memory-research/MEME-32K-EXPERIMENTS.md)
+  for the exact source and evaluation protocol behind each score.
 - `meme32k-baseline-20261021`: original full-flow implementation used for 97 of the
   selected historical cases.
 - `meme32k-baseline-retry-20261022`: the same implementation with the Jev
@@ -24,7 +31,9 @@ to its assigned group (97 or 3 cases); the current branch defaults to all 100.
 The batch entry point also supports `--case` for a smoke test. Do not add the
 same case from both versions to the aggregate. The tagged implementations retain
 the old extra answer guidance; the current branch uses the official answer template.
-Later 100-case answer-only replays are different experiments, not this baseline.
+Later 100-case answer-only replays and the k60 composite result are separate
+experiments. The commands below use the tracked OpenLux answer/scoring runner;
+they do not reproduce the k60 result's archived Luna Responses evaluator.
 
 These tags pin source and prompts, not hosted models. API aliases and generated
 answers/judgments can vary; an identical score is not promised. The historical

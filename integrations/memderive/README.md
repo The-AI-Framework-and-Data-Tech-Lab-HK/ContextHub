@@ -4,14 +4,15 @@ This integration connects ContextHub's shared `MemoryEngine` to the official
 [DerivEval evaluator](https://anonymous.4open.science/r/DerivEval-6799/) and
 [DeriveMem data](https://anonymous.4open.science/r/DeriveMem-67C6/) for
 [MemDerive](https://arxiv.org/html/2610.25373v1). The pinned release is
-`formal-set-v1.16`. The ContextHub starting commit is `7df675667`.
+`formal-set-v1.16`; source fingerprints are recorded in [upstream-lock.json](upstream-lock.json).
 
 The adapter owns event conversion, source mapping and run isolation. The
 upstream evaluator owns question selection, answer prompts, answer parsing,
 provenance-v2 scoring, diagnostic replay and checkpoint scheduling. No gold
 answers, typed actions, diagnostic graphs or query metadata are passed to the
-memory engine. The shared extraction contract now includes source message
-numbers; its maintenance and retrieval decision policies remain unchanged.
+memory engine. The shared extraction contract includes source message numbers.
+The selected core configuration determines extraction, maintenance and context
+selection; this adapter adds no MemDerive-specific retrieval policy.
 
 ## Supported protocol
 
@@ -190,34 +191,10 @@ diagnostic panel, and Q3 executes all five checkpoints. Model responses are
 explicit fixtures; these tests cannot establish benchmark performance. Tests
 skip when the optional upstream package/data or dedicated database is absent.
 
-See [the initial validation record](../../docs/memory-research/MEMDERIVE-ADAPTER-VALIDATION.md).
+## Research artifacts
 
-## Saved-candidate selection experiment
-
-The [2026-10-30 paired probe](../../docs/memory-research/MEMDERIVE-SELECTION-PROBE-20261030.md)
-replays saved retrieval candidates for 20 fixed questions and compares the
-original top 15 with a single DeepSeek selection from the candidate union.
-It uses the official answer prompt, parser and scorers, preserves source
-attribution, and performs no ingestion or embedding calls. This is a separate
-research script, not a backend resume feature or an enabled engine policy.
-
-The subsequent [q001 entity-group probe](../../docs/memory-research/MEMDERIVE-ENTITY-GROUP-Q001-20261030.md)
-uses only existing vectors and entity tags for expansion and group selection,
-with no selector model. The hotel answer passes official scoring, but the full
-conference-to-trip chain is not retained in the 15 items. It remains a separate
-experiment and does not enable a new backend retrieval policy.
-
-The [v2 follow-up](../../docs/memory-research/MEMDERIVE-ENTITY-GROUP-Q001-V2-20261030.md)
-ranks new facts by direct query relevance and contribution within connected
-evidence groups. The complete conference-to-trip-to-hotel chain reaches the
-first three items on q001. Official scores remain the same as v1; the canceled
-booking is still absent. This remains a development probe, not a default policy.
-
-The [2026-11-02 neighbor-threshold sweep](../../docs/memory-research/MEMDERIVE-NEIGHBOR-THRESHOLD-Q001-20261102.md)
-replaces only neighbor admission with raw query cosine >= an explicit threshold,
-preserving v2 downstream ranking and the 15-item budget. Thresholds 0.40 and 0.45
-retain the explicit chain and correct answer; 0.50 fails. At 0.35 the canceled
-booking enters the pool but still loses in final selection. The research CLI now
-requires `--control-v2` and `--neighbor-thresholds`; see the report for frozen
-inputs and the verified official runtime. No universal threshold or shared
-retrieval default is selected from this one-question probe.
+Dated adapter validations and saved-candidate retrieval probes are archived locally;
+see [the research index](../../docs/memory-research/README.md#historical-artifacts)
+for their location. These probes are not enabled backend policies and do not
+establish a general threshold or a full-benchmark improvement. Preserve their
+original inputs, outputs and scoring scope when comparing a new experiment.
