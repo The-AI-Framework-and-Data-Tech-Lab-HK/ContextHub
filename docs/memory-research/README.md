@@ -1,17 +1,16 @@
 # Memory research
 
-Applications and MEME share `contexthub.memory`. This directory keeps
-experiment summaries, source checkpoints and configurations needed by the
-repository. Dated development diaries and generated validation logs are local
-research artifacts.
+Applications and MEME share `contexthub.memory`. This directory publishes the
+selected MEME result, its source checkpoint and configurations needed by the
+repository. Earlier results, comparisons, development diaries and generated
+validation logs remain local research artifacts.
 
 | Purpose | Entry point |
 | --- | --- |
 | Application setup and current HTTP/SDK interfaces | [Managed memory](../memory-core.txt) |
 | Active extraction, maintenance and evaluation prompts | [Prompt inventory](../../prompts/README.md) |
-| MEME setup, pinned data and historical reproduction | [MEME-32k guide](../../experiments/meme32k/README.md) |
-| Complete 100-case MEME runs and scoring replays | [MEME-32k experiment index](MEME-32K-EXPERIMENTS.md) |
-| Historical baseline accuracy, usage and cost comparison | [Comparison](MEME-32K-COMPARISON-20261122.md) |
+| MEME setup, pinned data and batch execution | [MEME-32k guide](../../experiments/meme32k/README.md) |
+| Selected 100-case result, scoring and evaluation configuration | [MEME-32k retained result](MEME-32K-RESULTS.md) |
 
 ## Retained MEME checkpoint
 
@@ -42,6 +41,11 @@ paths and hashes in `before.json`; the implementation archive also has a
 `plan.json` listing removals and files restored to upstream. Previously committed
 versions remain available in Git history. Shared S2 execution records, retry and
 validation contracts remain dependencies of the current core.
+
+The complete experiment index remains locally at `MEME-32K-EXPERIMENTS.md`,
+excluded from Git, so experiment registration can continue without publishing
+earlier scores. Historical comparisons and case-selection records are archived
+under `outputs/pr55-latest-result-20261202-r1/before/`.
 
 Local archives and experiment links into `outputs/` or `artifacts/` are not
 included in a fresh clone. Preserve the original evidence when sharing a run.

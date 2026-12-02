@@ -1,9 +1,9 @@
-# MEME-32k Table 2 baselines with DeepSeek V4.1 Flash
+# MEME-32k baseline runners
 
-Use the authors' episode runner, four memory adapters and official judge on the same
-MEME-32k dataset as the ContextHub November 5 run. These are internal-model swap
-experiments. Table 2 compares the equally weighted mean of the six task accuracies.
-The ContextHub reference scored 65.82% on this metric and 448/694 (64.55%) per item.
+Run the MEME reference episode runner, four memory adapters and official scorer
+on the pinned MEME-32k dataset. This guide describes tooling and does not publish
+baseline results. The selected ContextHub result and its evaluation configuration
+are documented in the [retained result](../../../docs/memory-research/MEME-32K-RESULTS.md).
 
 | CLI system | MEME agent | Internal model duties | Final answer |
 | --- | --- | --- | --- |
@@ -12,14 +12,13 @@ The ContextHub reference scored 65.82% on this metric and 448/694 (64.55%) per i
 | `graphiti` | `graphiti` | Graphiti entity and edge processing, including its small-model calls | OpenLux GPT-4.1-mini |
 | `llm-wiki` | `karpathy` | Flush daily notes, compile articles and query the wiki | DeepSeek in the native combined retrieval/answer step |
 
-The internal model ID is `deepseek-flash`, with low reasoning effort, through
-the official DeepSeek API. This rolling alias served DeepSeek-V4.1-Flash-1017 at
-setup time. The ContextHub reference used the same alias and effort. Mem0 and
-Graphiti retain upstream OpenAI `text-embedding-3-small` embeddings. ContextHub
-used Aliyun embeddings and additional TypeSafe/Jev decisions. These differences
-matter when interpreting the comparison. All four systems use OpenLux GPT-4o
-for official model judgments and the official local ER matcher. The API alias is
-listed in [DeepSeek’s model table](https://api-docs.deepseek.com/quick_start/pricing/).
+The default internal model is `deepseek-flash`, with low reasoning effort,
+through the official DeepSeek API. Mem0 and Graphiti use OpenAI
+`text-embedding-3-small` embeddings. All four systems use OpenLux GPT-4o for
+model judgments and the official local ER matcher. These answer/judge settings
+differ from the retained ContextHub result's Luna evaluation. Align evaluation
+protocols before drawing a system comparison. Check configured model availability
+with your provider accounts before running the tools.
 
 ## Install
 
@@ -58,8 +57,8 @@ measure DeepSeek spend. The program preserves API failures for diagnosis.
 ## Data and credentials
 
 Download the original [MEME-32k dataset](https://huggingface.co/datasets/meme-benchmark/MEME/blob/main/meme_filler32k.json)
-or use the exact input saved by the ContextHub reference. The launcher verifies
-its SHA-256. The benchmark's ten known Absence label issues retain the released
+with its original contents. The launcher verifies its SHA-256. The benchmark's
+ten known Absence label issues retain the released
 gold answers. See the [MEME project](https://github.com/SeokwonJung-Jay/MEME-public#known-issues).
 
 Set `DEEPSEEK_API_KEY` and `OPENLUX_API_KEY`. Mem0 and Graphiti also need
@@ -93,24 +92,7 @@ use paired real passes. ER, Agg and Tr use after-test passes. A full result has
 100 cases and 694 scored items. Keep the smoke output separate. To stop the
 experiment containers, run `docker compose -f experiments/meme32k/baselines/compose.yaml down`.
 
-## Single-case verification
-
-On 2026-11-20 each system completed case `pl_001` from fresh memory, including
-24 sessions, five before answers, seven after answers and ten GPT-4o judgments.
-These are operational smoke results for one personal-life episode.
-
-| System | Official passes | Elapsed, including judging |
-| --- | ---: | ---: |
-| MD-flat | 3/7 | 3m 09s |
-| Mem0 | 1/7 | 5m 02s |
-| Graphiti | 1/7 | 28m 47s |
-| LLM-Wiki | 3/7 | 31m 38s |
-
-The ContextHub reference scored 5/7 on this episode. The runs overlapped on one
-machine. Checkpoint replay reproduced all four summaries offline. Separate local
-checks verified per-episode Mem0 history files.
-
-## OpenLux memory model and remaining episodes
+## Alternate memory provider
 
 Use `--memory-provider openlux` to route internal generation to OpenLux
 `deepseek-v4.1-flash` with low reasoning effort. This route uses `OPENLUX_API_KEY`.
@@ -167,12 +149,12 @@ retrieval and the final answer have separate stages when applicable. The agent
 checkpoint retains session memory snapshots, including the two test boundaries.
 
 
-## Official DeepSeek 99-episode follow-up
+## Batch execution with a completed first case
 
 Use `batch.py` to run the four baselines on the same 99 cases with the direct
-DeepSeek API. The official model ID is `deepseek-flash` and currently serves
-V4.1 Flash 1017. Graphiti uses its native Responses API schema. Supply the root
-of an already verified metered `pl_001` run through `--prior`. The batch reports
+DeepSeek API with model ID `deepseek-flash`. Graphiti uses its native Responses
+API schema. Supply the root of an already verified metered `pl_001` run through
+`--prior`. The batch reports
 the 99 fresh episodes separately and includes a 100-case summary when a cohort
 is verified. An optional `--index` registers each finished 100-case result.
 
@@ -180,7 +162,7 @@ is verified. An optional `--index` registers each finished 100-case result.
 outputs/meme32k-envs/files/bin/python -u experiments/meme32k/baselines/batch.py \
   --data path/to/meme_filler32k.json --meme outputs/meme32k-upstream \
   --envs outputs/meme32k-envs --providers model_providers.local.json \
-  --prior outputs/meme32k-baselines-pl001-metered-r1 \
+  --prior outputs/meme32k-baselines-smoke \
   --output outputs/meme32k-baselines-deepseek-99
 ```
 

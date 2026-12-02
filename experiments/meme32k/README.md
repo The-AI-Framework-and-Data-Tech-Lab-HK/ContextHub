@@ -1,53 +1,36 @@
-# Reproduce ContextHub on MEME-32k (100 cases)
+# Run ContextHub on MEME-32k (100 cases)
 
 Run these commands from the repository root. This guide uses only tracked code,
 your own API credentials, a fresh PostgreSQL database, and the public benchmark.
 No previous `outputs/` directory or experiment database is required.
 
-For the external Table 2 systems with DeepSeek V4.1 Flash, see the
-[Mem0, Graphiti, LLM-Wiki and MD-flat runner](baselines/README.md).
+Optional external baseline tooling is documented in the
+[Mem0, Graphiti, LLM-Wiki and MD-flat runner guide](baselines/README.md).
 
-## Choose the version
+## Published result and runner configuration
 
-- `79f108b7e167e7a8f5d520cbea8698f5df853447`: frozen source checkpoint for
-  `meme32k-k60-full100-20261130-r1`, **538/694 (77.52%)**, six-task mean **77.29%**.
-  This result combines 32 reused cases and 68 fresh end-to-end cases. It uses
-  split extraction, k60 answer retrieval, Jev selection, and Luna Responses
-  answering/judging. See the [configuration and source manifest](../../docs/memory-research/checkpoints/meme32k-k60-full100-20261130-r1/checkpoint.json).
-- `codex/memory-research`: current integration branch, including subsequent
-  upstream merges and documentation cleanup. A later commit is not a new
-  benchmark result; consult the [experiment index](../../docs/memory-research/MEME-32K-EXPERIMENTS.md)
-  for the exact source and evaluation protocol behind each score.
-- `meme32k-baseline-20261021`: original full-flow implementation used for 97 of the
-  selected historical cases.
-- `meme32k-baseline-retry-20261022`: the same implementation with the Jev
-  choice/probability mismatch retry fix, used for `pl_050`, `sw_004`, `sw_025`.
+The [retained result](../../docs/memory-research/MEME-32K-RESULTS.md) is
+`meme32k-k60-full100-20261130-r1`: **538/694 (77.52%)**, with a **77.29% six-task
+mean**, combining 32 reused cases and 68 fresh end-to-end cases. Its frozen source
+is `79f108b7e167e7a8f5d520cbea8698f5df853447`.
 
-The historical aggregate was **436/694**, using the case selection in
-[historical-cases.json](historical-cases.json). It combined these two versions;
-there was no single uniform run. To repeat that protocol, use separate checkouts,
-databases and output directories for the two tags. Each historical tag defaults
-to its assigned group (97 or 3 cases); the current branch defaults to all 100.
-The batch entry point also supports `--case` for a smoke test. Do not add the
-same case from both versions to the aggregate. The tagged implementations retain
-the old extra answer guidance; the current branch uses the official answer template.
-Later 100-case answer-only replays and the k60 composite result are separate
-experiments. The commands below use the tracked OpenLux answer/scoring runner;
-they do not reproduce the k60 result's archived Luna Responses evaluator.
+The commands below run the tracked batch entry point on all 100 cases, or one
+case with `--case`. Its default answer retrieval uses text/vector limits of 20
+and RRF context selection, with OpenLux GPT-4.1-mini answers and GPT-4o judgments.
+The retained result instead uses k60 candidates, Jev selection, and the archived
+Luna Responses evaluator. Exact replay therefore also requires that result's
+archived launcher and evaluator; these commands alone do not reproduce its
+configuration. See the [checkpoint record](../../docs/memory-research/checkpoints/meme32k-k60-full100-20261130-r1/checkpoint.json)
+for the retained protocol and hashes.
 
-These tags pin source and prompts, not hosted models. API aliases and generated
-answers/judgments can vary; an identical score is not promised. The historical
-snapshots and their SHA-256 manifests are documented in `baseline-source.json`
-on each tag. The two historical core snapshots are byte-identical to the saved
-execution sources, excluding the additional reproduction tooling.
+Source commits pin code and prompts. Hosted model aliases, answers and judgments
+can change, so a new run must be reported with its own source and configuration.
 
 ## 1. Clone and install
 
 ```bash
 git clone --branch codex/memory-research https://github.com/heathersherry/ContextHub.git
 cd ContextHub
-# Optional, before installation:
-# git switch --detach meme32k-baseline-retry-20261022
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e '.[dev]' -e sdk/ huggingface_hub
@@ -89,8 +72,8 @@ cp experiments/meme32k/providers.example.json model_providers.local.json
 export TYPESAFE_API_KEY='your-typesafe-key'
 ```
 
-`model_providers.local.json` is ignored by Git. Never commit it. Use the exact
-provider routing below for comparison with the historical experiment:
+`model_providers.local.json` is ignored by Git. Never commit it. The batch
+entry point uses the following provider routing:
 
 | Role | Provider | Model / settings |
 | --- | --- | --- |
@@ -100,10 +83,10 @@ provider routing below for comparison with the historical experiment:
 | Answers | OpenLux | `gpt-4.1-mini`, temperature 0, max tokens 500 |
 | Model judgments | OpenLux | `gpt-4o`, temperature 0 |
 
-All three Jev backends are enabled. Topic similarity uses strict > 0.8.
-The historical DeepSeek request used a rolling alias; no immutable model snapshot
-was returned. Current availability of these provider/model combinations must be
-checked with your accounts. The evaluator currently requires the OpenLux endpoint;
+The candidate gate, P1 and P2-direct Jev backends are enabled. Answer-context
+selection uses RRF in this batch configuration. Topic similarity uses strict > 0.8.
+The model names are configured aliases; check availability with your accounts.
+The evaluator currently requires the OpenLux endpoint;
 an OpenAI account alone is insufficient. Price fields are empty deliberately:
 unknown costs stay unknown; tokens are still recorded. ER uses deterministic
 matching rather than a model judgment.
@@ -144,8 +127,7 @@ python -m integrations.memebench.memory_research.batch \
   --output outputs/meme32k-smoke --case pl_001
 ```
 
-Then run the selected version serially (all 100 on the current branch; 97 or 3
-on the historical tags). This can take many hours and incurs API costs:
+Then run all 100 cases serially. This can take many hours and incurs API costs:
 
 ```bash
 python -m integrations.memebench.memory_research.batch \
@@ -184,34 +166,9 @@ the 100-case score. Retry selection is operational recovery, not repeated sampli
 for a better score. Keep all previous attempts.
 
 Raw outputs remain local/ignored. To publish evidence, review and archive results
-separately; source tags do not distribute historical model responses or databases.
+separately; source checkpoints do not distribute model responses or databases.
 
 ## Offline regression checks
-
-To combine the two completed historical groups, save their `summary.json` files
-as `outputs/baseline97.json` and `outputs/baseline3.json` in one checkout, then:
-
-```bash
-python - <<'PY_SUM'
-import json
-from pathlib import Path
-mapping = json.loads(Path('experiments/meme32k/historical-cases.json').read_text())['cases']
-parts = [json.loads(Path(p).read_text()) for p in ('outputs/baseline97.json', 'outputs/baseline3.json')]
-seen = set()
-tasks = {}
-for tag, part in zip(('meme32k-baseline-20261021', 'meme32k-baseline-retry-20261022'), parts):
-    expected = {r['case'] for r in mapping if r['source_tag'] == tag}
-    assert part['complete'] and set(part['selected_runs']) == expected
-    assert not seen.intersection(expected)
-    seen.update(expected)
-    for task, row in part['tasks'].items():
-        dest = tasks.setdefault(task, {'passed': 0, 'total': 0})
-        for key in dest:
-            dest[key] += row[key]
-assert len(seen) == 100 and sum(t['total'] for t in tasks.values()) == 694
-print(json.dumps({'tasks': tasks, 'passed': sum(t['passed'] for t in tasks.values()), 'total': 694}, indent=2))
-PY_SUM
-```
 
 Use another dedicated database with the test-only 3-dimensional configuration:
 

@@ -345,8 +345,8 @@ The cheap-first, escalate-only-when-needed policy lives in core as a confidence 
 
 | Document | Description |
 |----------|-------------|
-| [Run MEME-32k from a fresh clone](experiments/meme32k/README.md) | Pinned baselines, Jev + DeepSeek configuration, setup, batch execution and recovery |
-| [MEME-32k 100-case experiment index](docs/memory-research/MEME-32K-EXPERIMENTS.md) | Dates, changes, results, and reports for complete MEME-32k 100-case experiments |
+| [Run MEME-32k from a fresh clone](experiments/meme32k/README.md) | Dataset setup, batch execution, recovery and evaluation configuration |
+| [MEME-32k retained result](docs/memory-research/MEME-32K-RESULTS.md) | 538/694 (77.52%), six-task mean 77.29%; configuration and checkpoint evidence |
 | [OpenClaw Integration Guide](docs/setup/openclaw-integration-guide.md) | Full 5-terminal setup for ContextHub + OpenClaw |
 | [Deep Agents + ContextHub Tutorial](docs/setup/deepagents-integration-guide.md) | Demo setup, model configuration, memory sharing, and document section reads |
 | [Deep Agents Adapter Reference](plugins/deepagents/README.md) | Native async tools, team identities, and tests |

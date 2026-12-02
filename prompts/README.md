@@ -71,6 +71,6 @@ prompt files and [official_manifest.json](../integrations/memebench/memory_resea
 record the scoring templates and fingerprints.
 
 Historical prompt experiments and frozen snapshots remain local artifacts; see
-[the experiment index](../docs/memory-research/MEME-32K-EXPERIMENTS.md) for results
-and reuse scope. A shared answer template alone does not make different systems
-or saved-material replays a controlled comparison.
+[the retained MEME result](../docs/memory-research/MEME-32K-RESULTS.md) for its
+evaluation configuration and reuse scope. A shared answer template alone does
+not make different systems or saved-material replays a controlled comparison.

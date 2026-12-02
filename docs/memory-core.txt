@@ -8,8 +8,8 @@ and forgetting decisions, condition binding, invalidation, repair, retrieval, an
 context assembly. The benchmark adapter handles data conversion, official answer
 templates, scoring, and experiment reports. The core does not read task types,
 gold answers, or benchmark graph labels.
-MEME setup and historical results are in
-experiments/meme32k/README.md and docs/memory-research/MEME-32K-EXPERIMENTS.md.
+MEME setup and the retained result are in
+experiments/meme32k/README.md and docs/memory-research/MEME-32K-RESULTS.md.
 
 Extraction and maintenance
 --------------------------
