@@ -1,0 +1,111 @@
+diff --git a/code/eval/judge.py b/code/eval/judge.py
+index 106e9ba..4875598 100644
+--- a/code/eval/judge.py
++++ b/code/eval/judge.py
+@@ -345,8 +345,9 @@ def judge_episode(agent_output: Dict, judge: LLMJudge, max_workers: int = 8) ->
+
+     print(f"  Running {len(tasks)} judge checks (workers={max_workers})...")
+     results = {}
++    from baseline_usage import judge_question
+     with ThreadPoolExecutor(max_workers=max_workers) as executor:
+-        future_to_key = {executor.submit(fn): key for key, fn in tasks.items()}
++        future_to_key = {executor.submit(judge_question, key, fn): key for key, fn in tasks.items()}
+         for future in as_completed(future_to_key):
+             key = future_to_key[future]
+             results[key] = future.result()
+diff --git a/code/eval/run_agent.py b/code/eval/run_agent.py
+index 1e2a511..6b33cb6 100644
+--- a/code/eval/run_agent.py
++++ b/code/eval/run_agent.py
+@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+ from openai import OpenAI
+
++from baseline_usage import checkpoint, set_work
+ from agents.base import BaseMemorySystem
+ from eval.budget_tracker import install_patches, get_tracker
+
+@@ -87,6 +88,7 @@ def feed_sessions(agent: BaseMemorySystem, sessions: List[Dict],
+         # Mark budget scope as ingest while feeding the session
+         get_tracker().set_scope("ingest")
+         t0 = time.time()
++        set_work("ingest", session_id=sess["session_id"], session_index=i)
+         result = agent.ingest_session(sess)
+         ingest_elapsed = time.time() - t0
+
+@@ -102,6 +104,7 @@ def feed_sessions(agent: BaseMemorySystem, sessions: List[Dict],
+             "ingest_time_sec": round(ingest_elapsed, 2),
+             "memory_snapshot": snapshot["text"],
+         }
++        checkpoint("session", log_entry)
+         ingest_logs.append(log_entry)
+
+         count = i - from_index + 1
+@@ -118,18 +121,22 @@ def feed_sessions(agent: BaseMemorySystem, sessions: List[Dict],
+
+
+ def ask_questions(agent: BaseMemorySystem, questions: List[Dict],
+-                  client=None, model=None) -> List[Dict]:
++                  client=None, model=None, *, phase) -> List[Dict]:
+     """Ask questions and collect answers + retrieved context."""
+     results = []
+     for i, q in enumerate(questions):
+         t0 = time.time()
++        question_id = f"{phase}:{i}"
++        set_work("question", phase=phase, question_id=question_id, task=q["task_type"])
+         answer = agent.answer_question(q["question"], client=client, model=model)
+         answer_elapsed = time.time() - t0
+         retrieved = agent.get_retrieved_context()
+         result = {**q}
++        result["question_id"] = question_id
+         result["agent_answer"] = answer
+         result["retrieved_context"] = retrieved
+         result["answer_time_sec"] = round(answer_elapsed, 2)
++        checkpoint("answer", result)
+         results.append(result)
+         print(f"    Q{i+1}/{len(questions)}: {q['question'][:60]}  → {answer[:60]}... ({answer_elapsed:.1f}s)")
+     return results
+@@ -161,29 +168,33 @@ def run_episode(agent: BaseMemorySystem, episode: Dict, answer_client=None, answ
+     # Phase 1: Feed sessions up to before-questions
+     print(f"  Phase 1: Feeding sessions 0-{before_pos-1} ({before_pos} sessions)...")
+     ingest_logs_1 = feed_sessions(agent, sessions, 0, before_pos)
++    set_work("finalize", phase="before")
+     agent.finalize_ingest()
+     # Update last session's snapshot to include finalized state (e.g., Karpathy compile)
+     if ingest_logs_1:
+         ingest_logs_1[-1]["memory_snapshot"] = agent.get_memory_snapshot()["text"]
+     snapshot_before = agent.get_memory_snapshot()
++    checkpoint("phase_snapshot", snapshot_before["text"])
+
+     # Phase 2: Before-questions
+     print(f"  Phase 2: Before-questions ({len(before_q['questions'])} questions)...")
+     before_answers = ask_questions(agent, before_q["questions"],
+-                                  client=answer_client, model=answer_model)
++                                  client=answer_client, model=answer_model, phase="before")
+
+     # Phase 3: Feed change/delete sessions
+     print(f"  Phase 3: Feeding sessions {before_pos}-{after_pos-1} ({after_pos - before_pos} sessions)...")
+     ingest_logs_2 = feed_sessions(agent, sessions, before_pos, after_pos)
++    set_work("finalize", phase="after")
+     agent.finalize_ingest()
+     if ingest_logs_2:
+         ingest_logs_2[-1]["memory_snapshot"] = agent.get_memory_snapshot()["text"]
+     snapshot_after = agent.get_memory_snapshot()
++    checkpoint("phase_snapshot", snapshot_after["text"])
+
+     # Phase 4: After-questions
+     print(f"  Phase 4: After-questions ({len(after_q['questions'])} questions)...")
+     after_answers = ask_questions(agent, after_q["questions"],
+-                                  client=answer_client, model=answer_model)
++                                  client=answer_client, model=answer_model, phase="after")
+
+     # Collect gold facts from evidence sessions
+     all_gold_facts = []
+@@ -226,6 +237,7 @@ def run_episode(agent: BaseMemorySystem, episode: Dict, answer_client=None, answ
+         "gold_facts": all_gold_facts
+     }
+
++    set_work("cleanup")
+     # Cleanup after episode (delete group data from DB to prevent memory buildup)
+     agent.reset()
+

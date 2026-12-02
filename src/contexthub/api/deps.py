@@ -108,3 +108,11 @@ def get_document_ingester(request: Request) -> LongDocumentIngester:
 
 def get_enforcement_service(request: Request) -> EnforcementService:
     return request.app.state.enforcement_service
+
+
+def get_memory_engine(request: Request):
+    from contexthub.errors import ServiceUnavailableError
+    engine = getattr(request.app.state, "memory_engine", None)
+    if engine is None:
+        raise ServiceUnavailableError("memory_disabled")
+    return engine

@@ -1,0 +1,195 @@
+ContextHub managed memory
+=========================
+
+Purpose
+-------
+Applications and MEME both use contexthub.memory for fact/rule extraction, update
+and forgetting decisions, condition binding, invalidation, repair, retrieval, and
+context assembly. The benchmark adapter handles data conversion, official answer
+templates, scoring, and experiment reports. The core does not read task types,
+gold answers, or benchmark graph labels.
+
+MEME setup and the retained result are in
+experiments/meme32k/README.md and docs/memory-research/MEME-32K-RESULTS.md.
+
+Extraction and maintenance
+--------------------------
+The extractor depends on candidate_gate_backend. The default llm path uses the
+joint Extractor: one session request returns an ordered items array containing
+rule, content and forget_request entries. It receives program-selected rule and
+forgetting candidates and validates their source message numbers. Code regions
+are excluded from rule hints; natural-language policies need not contain "if".
+
+The jev candidate gate selects SplitExtractor, as used by the retained k60 MEME
+checkpoint. Jev screens rule and forgetting candidates first. Separate LLM
+branches confirm forgetting requests, extract facts and extract structured rules;
+empty candidate groups skip their respective branches. Fact extraction does not
+turn conditional consequences or pasted editing tasks into asserted facts.
+Jev classifies fact temporal scopes. Assistant-proposed rules require a later
+cited user reply and an additional adoption check before acceptance. Items are
+ordered by their latest source message, including adoption evidence.
+
+Both paths preserve subject, scope, time, uncertainty and source attribution.
+Forgetting requests are execution instructions, never stored as facts. The
+prompt inventory in prompts/README.md describes the active files. These
+contracts constrain processing; they do not guarantee model judgment quality.
+
+With p2_direct_backend=jev, explicit verbatim memory requests are routed to inform
+by the program: an imperative Remember/Please remember this/these/the following
+header, followed by word for word/verbatim and a colon with supplied content.
+Only the header is matched; quoted payload words do not determine the route.
+Bare remember mentions, questions, negations and other forms stay with Jev.
+The remaining contents receive inform/correction/hold classifications in one
+batch with shared instructions and criteria. Original C positions are preserved.
+Program decisions are logged as p2_intent.program, separate from Jev answers.
+Rules and forget_requests are excluded; no remaining questions means no Jev call.
+This shortcut only selects inform; normal new/update/duplicate/history maintenance
+still applies. It does not bypass old-memory checks or guarantee verbatim storage.
+Maintenance remains sequential, so later operations see earlier accepted writes.
+
+The inform intent means providing information, not necessarily creating a record.
+Its p2_inform prompt selects new/update/duplicate/history against old facts.
+Duplicate ignores the incoming item: no memory/version write, source merge,
+accepted result or new protection. The existing record remains unchanged and
+can still be checked by downstream conditions.
+
+Direct maintenance no longer accepts invalidate: an ended state is saved with
+update as an explicit, supported negative fact in the same matter. The old version
+remains potentially true history. Coexisting hobbies/subscriptions do not replace
+one another without evidence; extra records may be updated to ended states only
+when the statement establishes the same superseded state. Conditional and
+basis-reference invalidation still propagate downstream changes.
+
+Forgetting bypasses content classification, retrieves old disclosures at execution
+time, confirms deletion scope, and marks selected matters and all versions deleted.
+It reuses the prepared query embedding without a redundant generic candidate search.
+The shared-activity deletion policy is defined in p2_forget_scope.txt.
+
+P1 checks an existing rule only against newly accepted, unlinked fact matters
+whose retrieval pool contained that rule. Known condition/affected endpoints are
+removed before candidate filtering and are not rejudged. New or revised rule
+versions still receive initial binding using their retrieval hits, accepted
+session facts and prior-version endpoints. Selected new links are appended; old
+links are not automatically reviewed or removed. Empty pools make no model call.
+
+Application entry points
+------------------------
+The existing ContextHub HTTP server exposes:
+  POST /api/v1/memories/ingest
+  POST /api/v1/memories/context
+
+Python SDK methods: client.memory.ingest(request), client.memory.context(request).
+See examples/memory_application.py for a complete example.
+
+Ingestion requests contain namespace, a consecutive sequence starting at 1,
+messages, and an optional timestamp. Each message contains role, content, and an
+optional timestamp. A namespace identifies an application's conversation or
+project space. Account and agent identities come from the existing request headers
+and authentication flow via the server's RequestContext, not the request body.
+Reads and writes within the same account, identity, and namespace are serialized;
+concurrent operations return 409 memory_namespace_busy. Separate scopes operate
+independently. The SDK does not automatically retry ingestion; model request
+retries are recorded through the core's shared call ledger.
+Calls can take a long time. The example explicitly sets client timeout=1800;
+configure proxy timeouts accordingly.
+
+Context requests contain namespace and query, with optional mode and max_chars:
+  auto: Route by question text, without reading benchmark labels.
+  answer: Current evidence, with facts and conditional rules rendered separately.
+  policy: Current evidence for policy or conditional questions.
+  history: Usable historical facts; deleted or explicitly invalidated statements
+           are excluded from evidence.
+The context field can be passed directly to the application's answering model.
+The items field includes memory version references, types, statuses, derivation
+bases, source_sessions, and source_messages as {session_seq, message_no} pairs.
+Derived memories follow their versioned premises recursively. These are
+model-attributed source coordinates; adapters map them to external event IDs.
+max_chars limits only the context string and preserves complete entries rather
+than cutting facts or rules. It excludes metadata such as items and is not a token
+budget. budget_exhausted indicates whether the budget excluded any material.
+Queries make embedding requests and, when answer_selection_backend=jev, a Jev
+selection request over the retrieved candidate union. Jev retains up to 15 items
+with usefulness >= 0.5. The retained k60 experiment uses text/vector limits of
+60 for answer/policy/history candidates; those limits are not the final item cap
+or a universal configuration default. Rules can carry affected-fact status so
+their text does not imply an obsolete consequence is a current fact. The core
+returns context; the application generates its final answer.
+
+Deployment
+----------
+After installing the server and SDK, configure the existing server environment:
+  MEMORY_ENABLED=true
+  MEMORY_CONFIG_PATH=/absolute/path/to/memory-config.json
+  MEMORY_CHAT_API_KEY=...
+  MEMORY_EMBEDDING_API_KEY=...
+
+Start with examples/memory-config.json, adjust model names, endpoints, and request
+parameters for your providers, and set a suitable response_archive_directory.
+The example contains no credentials.
+
+The server entry point remains contexthub.main:app. Managed memory uses the existing
+DATABASE_URL, with tables in the contexthub_memory schema. It does not reuse or
+overwrite public.contexts or public.execution_attempts.
+Set initialize=true for the first installation; the database role must be able to
+create the schema and pgvector extension. Set it to false after initialization if
+desired. Existing schemas are checked for matching embedding models, dimensions,
+prefixes, and full-text search configuration.
+
+The default flow uses an LLM with RRF context selection. To enable Jev paths,
+set candidate_gate_backend, p1_backend, p2_direct_backend and/or
+answer_selection_backend to jev, and provide jev_retry and TYPESAFE_API_KEY.
+p1_jev_threshold is configurable. Enabling the candidate gate also selects the
+split extractor; enabling only another Jev component does not.
+Applications and MEME share component implementations but can use different model
+parameters; sharing the core does not imply identical scores across configurations.
+
+Interface changes
+-----------------
+MemoryService's former automatic maintenance path using injected discovery,
+detection, and extractor components has been replaced by contexthub.memory.
+Use the MEMORY_* settings above to enable managed memory.
+The earlier S3-S8 and Path A research implementations are archived locally;
+they are not dependencies of this core. Shared S2 execution records, retry and
+validation contracts remain in use. Managed memory initializes its own schema
+and does not require the archived maintenance-barrier Alembic revision 012.
+
+client.memory.add/list/promote still store, list, and share manually supplied
+content using the existing permissions flow. Memories managed through ingest live
+in the core's versioned tables and should be read through context. They are not
+copied into ctx:// documents or integrated with existing team sharing, unified
+search/assemble, or lifecycle deletion. These are the current interface boundaries;
+memory.list does not enumerate all managed memories.
+
+Failure boundaries
+------------------
+Maintenance performs multiple persistent writes and does not guarantee atomic
+rollback of an entire batch. If a model call or process fails midway, the core
+blocks reads of incomplete state and ingestion of the next batch, returning
+memory_ingestion_incomplete. Applications can retain original inputs and replay
+them in order into a new namespace. Automatic checkpoint recovery is not implemented.
+A complete result means processing finished. Facts may remain stale if a rule
+cannot be confirmed or repair cannot complete; context selection excludes unusable
+current facts. The existing algorithm is retained and does not guarantee correct
+model decisions in every case.
+
+MEME and existing data
+----------------------
+integrations/memebench/memory_research uses the pinned external dataset, official
+answer template and scoring logic. run_id/episode_id/strategy_id map to
+tenant_id/namespace/owner_id only at the adapter boundary. Experiment results
+retain episode_id and run_id; raw database exports use the core's generic column
+names.
+Core prompts ship in src/contexthub/memory/prompts; answer and scoring prompts live
+in integrations/memebench/memory_research/prompts. Each run freezes both sets
+separately, without changing a global prompt path between runs.
+
+New databases can still be initialized with scripts.memory_research.init_db.
+For an existing research database, stop all clients, back it up, and explicitly run:
+  MEMORY_DATABASE_URL=... python -m contexthub.memory.migrate_research
+The migration moves tables and renames scope fields in one transaction, preserving
+memory IDs, versions, provenance, configuration, and original call records.
+This command migrates the earlier research namespace; it is not a general schema
+upgrade tool. Existing databases without the current message-provenance contract
+need a fresh database. The core rejects incompatible schemas rather than silently
+creating an empty store. Preserve old experiment databases and frozen sources;
+old programs should no longer connect to a migrated database.

@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     # DashScope's optional request parameter; leave unset for other providers.
     chat_enable_thinking: bool | None = None
     embedding_model: str = "text-embedding-3-small"
+    memory_enabled: bool = False
+    memory_config_path: str | None = None
     propagation_enabled: bool = True
     propagation_sweep_interval: int = 30    # Seconds between recovery sweeps.
     propagation_lease_timeout: int = 300    # Seconds before reclaiming processing leases.

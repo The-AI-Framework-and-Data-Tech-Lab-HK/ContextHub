@@ -54,6 +54,8 @@ def _make_memory_row(
         "l2_content": l2_content,
         "file_path": None,
         "status": "active",
+        "validity_status": "fresh",
+        "validity_reason": None,
         "version": 1,
         "tags": overrides.get("tags", []),
         "created_at": _NOW,
