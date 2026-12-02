@@ -19,7 +19,7 @@ Cas, Abs and Del require both pretest and posttest success. ER, Agg and Tr use p
 
 ## Configuration
 
-- Memory extraction and maintenance: DeepSeek `deepseek-flash`, low reasoning, with split extraction and TypeSafe `jev-1.13.0` decisions.
+- Memory extraction and maintenance: DeepSeek `deepseek-flash`, low reasoning, with temperature and the token limit omitted from those requests. Split extraction is enabled. Candidate screening, P1 binding and P2 intent decisions use TypeSafe `jev-1.13.0`; the P1 threshold is 0.5.
 - Embeddings: Aliyun `qwen3.7-text-embedding`, 1,536 dimensions.
 - Answer/policy/history retrieval: text and vector candidate limits of 60; Jev selection retains at most 15 items with usefulness at least 0.5.
 - Primary answers and judgments: OpenAI `gpt-6-luna` through the Responses API, with reasoning `none` for answers and `low` for judgments, an 8,192-token output ceiling, omitted temperature and evaluation concurrency of 4.
@@ -31,7 +31,14 @@ The 68 fresh cases ran from **2026-11-30 22:50:08 to 2026-12-01 01:48:32** in Ho
 
 Frozen source commit: `79f108b7e167e7a8f5d520cbea8698f5df853447`.
 
-The [checkpoint record](checkpoints/meme32k-k60-full100-20261130-r1/checkpoint.json) contains task counts, cohort breakdowns, configuration, input hashes and artifact hashes. Its [source manifest](checkpoints/meme32k-k60-full100-20261130-r1/source-sha256.json) identifies the original 286-file checkpoint, including files subsequently archived locally. It is not a file list for the current checkout.
+The pinned inputs are identified by their SHA-256 hashes:
+
+| Input | SHA-256 |
+| --- | --- |
+| MEME `meme_filler32k.json` | `a88d28374a002b3e5b1683fb7201d06a1ce739d2ebf94c971c37bb65cf6ebdd3` |
+| Official `judge.py` | `4d19e4a8acc4f3143ace3b5933aeeb92a91e019d57cd0bba42c3bcba7c91a218` |
+
+The official scorer source is pinned to commit `0271ad85389a963cbc4892a36391f868ba4d18d1`. Detailed checkpoint metadata, source-file hash inventories and restoration logs are retained locally as experiment records.
 
 Raw reports, case/question results and usage records remain local under `outputs/meme32k-k60-full100-20261130-r1/`; they are not included in a fresh clone. Earlier experiment results and comparisons are also retained locally.
 

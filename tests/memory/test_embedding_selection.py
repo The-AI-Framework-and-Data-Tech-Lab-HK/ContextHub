@@ -5,7 +5,8 @@ import pytest
 from pydantic import ValidationError
 from integrations.memebench.memory_research.cli import argument_parser, freeze, resolve_index_config
 
-BASE = Path(__file__).resolve().parents[2] / 'docs/memory-research/runtime-jev-config.json'
+ROOT = Path(__file__).resolve().parents[2]
+BASE = ROOT / 'examples/memory-config.json'
 
 @pytest.mark.parametrize('dimensions', [1536, 1024, 768])
 def test_aliyun_embedding_overrides_frozen_index_only(tmp_path, dimensions):
@@ -51,7 +52,7 @@ def test_database_initializer_help_without_repository_pythonpath():
 
     env = dict(os.environ)
     env.pop('PYTHONPATH', None)
-    script = BASE.parents[2] / 'scripts/memory_research/init_db.py'
+    script = ROOT / 'scripts/memory_research/init_db.py'
     result = subprocess.run(
         [sys.executable, str(script), '--help'], env=env,
         capture_output=True, text=True, check=True,
