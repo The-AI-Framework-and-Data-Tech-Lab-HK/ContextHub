@@ -5,10 +5,7 @@
 
 ### ContextHub: Unified Context Management <br> for Multi-Agent Collaboration
 
-A context-governance engine built on a **filesystem paradigm** with **LLM-native commands**.
-Agents navigate memories, skills, documents, and data-lake metadata through filesystem-style
-navigation and search over `ctx://` URIs — with version control, visibility boundaries,
-change propagation, and cross-agent sharing.
+A context-governance engine built on a **filesystem paradigm** with **LLM-native commands**. Agents navigate memories, skills, documents, and data-lake metadata through filesystem-style navigation and search over `ctx://` URIs — with version control, visibility boundaries, change propagation, and cross-agent sharing.
 
 Built on FastAPI + PostgreSQL. Single database. No external vector store. No message queue.
 
@@ -73,7 +70,9 @@ All four are managed under a unified `ctx://` URI namespace with the same versio
 
 ---
 
-Managed memory through HTTP/Python SDK: [setup and interface guide](docs/memory-core.txt).
+## Managed memory
+
+Applications can use `client.memory.ingest()` and `client.memory.context()` through the existing server. Extraction, rule binding, invalidation, repair and context selection share `contexthub.memory` with the current MEME adapter. See [setup and migration notes](docs/memory-core.txt) and the [SDK example](examples/memory_application.py). Manual memory add/list/promote remains a separate interface.
 
 ## Quick Start 🚀
 
@@ -326,7 +325,7 @@ For full setup instructions, follow the [Deep Agents + ContextHub tutorial](docs
     - Derived-memory staleness under cascading updates, with cost accounting aligned to the benchmark's own protocol (via [`integrations/memebench`](integrations/memebench/)).
     - Additional harnesses for cross-agent privacy and enterprise-collaboration tasks live under [`integrations/`](integrations/); see [Research](#research-).
 - [ ] **Cost-Aware Propagation** (research track, cuts across phases)
-  - Build side (landed, opt-in): a confidence cascade discovers `derived_from` edges cheapest-tier-first at write time, and staleness cascades along those edges multi-hop.
+  - Managed memory: `contexthub.memory` maintains fact/rule dependencies and propagates invalidation and repair. Earlier confidence-cascade components remain separate research utilities.
   - Propagation side (in progress): route the staleness check itself through the same cheap-first / escalate-when-uncertain cascade inside the propagation engine, so each edge spends only as much compute as it warrants — with a bound on what gets missed. See [Research](#research-).
 - [ ] **Phase 5 — Production Hardening**
   - Multi-instance deployment: propagation engine runs concurrently across nodes (PostgreSQL `SKIP LOCKED`)
@@ -337,7 +336,9 @@ For full setup instructions, follow the [Deep Agents + ContextHub tutorial](docs
 
 Beyond the engine, ContextHub is the runtime substrate for an ongoing research line on **keeping derived knowledge fresh at controlled cost.** When an upstream fact changes, some downstream artifacts — derived from it, but not literally containing it — silently go stale. Deciding which ones is the hard part: a cheap check (a rule, an embedding) is fast but misses; a strong LLM catches them but is expensive. The research question is how to spend only as much compute as each dependency edge actually warrants, while keeping a bound on what gets missed. Unlike incremental view maintenance, which assumes change detection is exact and free, this treats the detector as a first-class cost.
 
-The cheap-first, escalate-only-when-needed policy lives in core as a confidence cascade ([`cascade_router`](src/contexthub/services/cascade_router.py)) that discovers `derived_from` edges at write time ([`dependency_discovery_service`](src/contexthub/services/dependency_discovery_service.py), wired opt-in through [`memory_service`](src/contexthub/services/memory_service.py)); the [`integrations/memebench`](integrations/memebench/) harness maps a cascade-style derived-memory benchmark onto this model to measure it. It builds the dependency graph over extracted memories, propagates an upstream change down the derived chain, and reports both staleness accuracy and per-episode cost aligned to the benchmark's own protocol — so the cascade can be compared against always paying for the strong model. ContextHub here is the evaluation substrate, not a competitor system in a leaderboard.
+The current automatic-memory API uses [`contexthub.memory`](src/contexthub/memory/) for extraction, dependency maintenance, invalidation, repair and context retrieval. Applications and the [MEME-32k adapter](integrations/memebench/memory_research/) share these components. The [retained MEME result](docs/memory-research/MEME-32K-RESULTS.md) records the evaluated configuration and source checkpoint.
+
+Earlier confidence-cascade utilities ([`cascade_router`](src/contexthub/services/cascade_router.py) and [`dependency_discovery_service`](src/contexthub/services/dependency_discovery_service.py)) remain separate research components. They are not wired into the current managed-memory API. The [MEME directory guide](integrations/memebench/README.md) distinguishes the active adapter from those earlier runners.
 
 > The harness maps external work onto ContextHub for measurement; it does not vendor upstream datasets. Fetch those separately per each harness's notes.
 
@@ -368,7 +369,3 @@ The cheap-first, escalate-only-when-needed policy lives in core as a confidence 
 ## License ⚖️
 
 [Apache License 2.0](LICENSE)
-
-## Managed memory
-
-Applications can use `client.memory.ingest()` and `client.memory.context()` through the existing server. Extraction, rule binding, invalidation, repair and context selection share `contexthub.memory` with the current MEME adapter. See [setup and migration notes](docs/memory-core.txt) and the [SDK example](examples/memory_application.py). The previous public knowledge API has been replaced; manual memory add/list/promote remains separate.

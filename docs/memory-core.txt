@@ -8,6 +8,7 @@ and forgetting decisions, condition binding, invalidation, repair, retrieval, an
 context assembly. The benchmark adapter handles data conversion, official answer
 templates, scoring, and experiment reports. The core does not read task types,
 gold answers, or benchmark graph labels.
+
 MEME setup and the retained result are in
 experiments/meme32k/README.md and docs/memory-research/MEME-32K-RESULTS.md.
 
@@ -43,19 +44,22 @@ batch with shared instructions and criteria. Original C positions are preserved.
 Program decisions are logged as p2_intent.program, separate from Jev answers.
 Rules and forget_requests are excluded; no remaining questions means no Jev call.
 This shortcut only selects inform; normal new/update/duplicate/history maintenance
-still applies. It does not bypass old-memory checks or guarantee verbatim storage. Actual
-maintenance remains sequential, so later operations see earlier accepted writes.
+still applies. It does not bypass old-memory checks or guarantee verbatim storage.
+Maintenance remains sequential, so later operations see earlier accepted writes.
+
 The inform intent means providing information, not necessarily creating a record.
 Its p2_inform prompt selects new/update/duplicate/history against old facts.
 Duplicate ignores the incoming item: no memory/version write, source merge,
 accepted result or new protection. The existing record remains unchanged and
 can still be checked by downstream conditions.
+
 Direct maintenance no longer accepts invalidate: an ended state is saved with
 update as an explicit, supported negative fact in the same matter. The old version
 remains potentially true history. Coexisting hobbies/subscriptions do not replace
 one another without evidence; extra records may be updated to ended states only
 when the statement establishes the same superseded state. Conditional and
 basis-reference invalidation still propagate downstream changes.
+
 Forgetting bypasses content classification, retrieves old disclosures at execution
 time, confirms deletion scope, and marks selected matters and all versions deleted.
 It reuses the prepared query embedding without a redundant generic candidate search.
@@ -73,6 +77,7 @@ Application entry points
 The existing ContextHub HTTP server exposes:
   POST /api/v1/memories/ingest
   POST /api/v1/memories/context
+
 Python SDK methods: client.memory.ingest(request), client.memory.context(request).
 See examples/memory_application.py for a complete example.
 
@@ -117,6 +122,7 @@ After installing the server and SDK, configure the existing server environment:
   MEMORY_CONFIG_PATH=/absolute/path/to/memory-config.json
   MEMORY_CHAT_API_KEY=...
   MEMORY_EMBEDDING_API_KEY=...
+
 Start with examples/memory-config.json, adjust model names, endpoints, and request
 parameters for your providers, and set a suitable response_archive_directory.
 The example contains no credentials.
@@ -168,10 +174,11 @@ model decisions in every case.
 
 MEME and existing data
 ----------------------
-integrations/memebench/memory_research retains the dataset, official answer template,
-and scoring logic. run_id/episode_id/strategy_id map to tenant_id/namespace/owner_id
-only at the adapter boundary. Experiment results retain episode_id and run_id;
-raw database exports use the core's generic column names.
+integrations/memebench/memory_research uses the pinned external dataset, official
+answer template and scoring logic. run_id/episode_id/strategy_id map to
+tenant_id/namespace/owner_id only at the adapter boundary. Experiment results
+retain episode_id and run_id; raw database exports use the core's generic column
+names.
 Core prompts ship in src/contexthub/memory/prompts; answer and scoring prompts live
 in integrations/memebench/memory_research/prompts. Each run freezes both sets
 separately, without changing a global prompt path between runs.

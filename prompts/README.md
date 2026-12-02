@@ -1,26 +1,12 @@
 # Prompt locations
 
-Core prompts ship in [src/contexthub/memory/prompts](../src/contexthub/memory/prompts/).
-MEME answer and scoring templates live in
-[integrations/memebench/memory_research/prompts](../integrations/memebench/memory_research/prompts/).
-Applications and benchmark adapters use the same core components. Each run freezes
-the core and evaluation prompts separately.
+Core prompts ship in [src/contexthub/memory/prompts](../src/contexthub/memory/prompts/). MEME answer and scoring templates live in [integrations/memebench/memory_research/prompts](../integrations/memebench/memory_research/prompts/). Applications and benchmark adapters use the same core components. Each run freezes the core and evaluation prompts separately.
 
 ## Extraction
 
-The default LLM candidate-gate setting selects `Extractor`, whose session request
-returns one ordered `items` array of rule/content/forget_request entries. With
-`candidate_gate_backend=jev`, the factory selects `SplitExtractor`: initial Jev
-screening is followed by separate forgetting, facts and structured-rules branches.
-Empty candidate groups skip their branches. Jev also classifies fact time scope;
-assistant-proposed rules require later user evidence and an adoption check.
+The default LLM candidate-gate setting selects `Extractor`, whose session request returns one ordered `items` array of rule/content/forget_request entries. With `candidate_gate_backend=jev`, the factory selects `SplitExtractor`: initial Jev screening is followed by separate forgetting, facts and structured-rules branches. Empty candidate groups skip their branches. Jev also classifies fact time scope; assistant-proposed rules require later user evidence and an adoption check.
 
-The split path filters editing tasks and separates conditional commitments from
-asserted facts. Returned items are ordered by their latest source message. Both
-paths preserve subject, scope, source message numbers and explicitly requested
-verbatim passages. Independent facts and rules are not inferred from questions,
-hypotheticals or unaccepted advice. Topics support retrieval, not identity or
-permission to update/delete.
+The split path filters editing tasks and separates conditional commitments from asserted facts. Returned items are ordered by their latest source message. Both paths preserve subject, scope, source message numbers and explicitly requested verbatim passages. Independent facts and rules are not inferred from questions, hypotheticals or unaccepted advice. Topics support retrieval, not identity or permission to update/delete.
 
 | File | Purpose |
 | --- | --- |
@@ -35,11 +21,7 @@ permission to update/delete.
 
 ## Maintenance and retrieval
 
-With Jev intent classification, explicit supported verbatim requests are routed
-to inform by the program; the other contents receive inform/correction/hold in a
-single batch. Rules and forgetting requests bypass this classification. Maintenance
-still executes sequentially against current state. Inform can produce a new fact,
-update, duplicate no-op or historical record; it does not always create a fact.
+With Jev intent classification, explicit supported verbatim requests are routed to inform by the program; the other contents receive inform/correction/hold in a single batch. Rules and forgetting requests bypass this classification. Maintenance still executes sequentially against current state. Inform can produce a new fact, update, duplicate no-op or historical record; it does not always create a fact.
 
 | File | Purpose |
 | --- | --- |
@@ -55,22 +37,10 @@ update, duplicate no-op or historical record; it does not always create a fact.
 | [context_selection_jev.txt](../src/contexthub/memory/prompts/context_selection_jev.txt) | Select useful evidence from the retrieved candidate union. |
 | [output_retry.txt](../src/contexthub/memory/prompts/output_retry.txt) | Correct invalid structured output. |
 
-Question text selects answer/policy/history retrieval without benchmark labels.
-Current facts and conditional rules are rendered separately; affected-fact state
-can accompany a rule. Historical retrieval excludes deleted/invalidated evidence.
-Optional Jev selection keeps up to 15 items with usefulness at least 0.5.
-The answer model must not treat a conditional consequence as an established fact.
+Question text selects answer/policy/history retrieval without benchmark labels. Current facts and conditional rules are rendered separately; affected-fact state can accompany a rule. Historical retrieval excludes deleted/invalidated evidence. Optional Jev selection keeps up to 15 items with usefulness at least 0.5. The answer model must not treat a conditional consequence as an established fact.
 
 ## Evaluation
 
-[answer_guidance.txt](../integrations/memebench/memory_research/prompts/answer_guidance.txt)
-is the complete official MEME / MD-Flat answer template, identical to
-[evaluation/answer.txt](../integrations/memebench/memory_research/prompts/evaluation/answer.txt).
-The runner formats it once with context and question. The seven official judge
-prompt files and [official_manifest.json](../integrations/memebench/memory_research/prompts/evaluation/official_manifest.json)
-record the scoring templates and fingerprints.
+[answer_guidance.txt](../integrations/memebench/memory_research/prompts/answer_guidance.txt) is the complete official MEME / MD-Flat answer template, identical to [evaluation/answer.txt](../integrations/memebench/memory_research/prompts/evaluation/answer.txt). The runner formats it once with context and question. The seven official judge prompt files and [official_manifest.json](../integrations/memebench/memory_research/prompts/evaluation/official_manifest.json) record the scoring templates and fingerprints.
 
-Historical prompt experiments and frozen snapshots remain local artifacts; see
-[the retained MEME result](../docs/memory-research/MEME-32K-RESULTS.md) for its
-evaluation configuration and reuse scope. A shared answer template alone does
-not make different systems or saved-material replays a controlled comparison.
+Historical prompt experiments and frozen snapshots remain local artifacts; see [the retained MEME result](../docs/memory-research/MEME-32K-RESULTS.md) for its evaluation configuration and reuse scope. A shared answer template alone does not make different systems or saved-material replays a controlled comparison.
