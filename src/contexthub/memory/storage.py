@@ -13,6 +13,20 @@ from .schemas import IndexConfig, MemoryScope, normalize_entities, normalize_top
 SCOPE = "tenant_id=$1 AND namespace=$2 AND owner_id=$3"
 
 
+async def require_message_provenance(conn, sources_table: str):
+    has_refs = await conn.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass($1) "
+        "AND attname='message_refs' AND atttypid='jsonb'::regtype "
+        "AND attnotnull AND NOT attisdropped)",
+        sources_table,
+    )
+    if not has_refs:
+        raise ValueError(
+            f"{sources_table} requires message_refs jsonb NOT NULL. "
+            "Preserve this database and initialize a fresh memory database."
+        )
+
+
 class MemoryStore:
     def __init__(self, pool, config, *, prompts=None, lease_pool=None):
         from .prompts_config import PromptSet
@@ -40,7 +54,8 @@ class MemoryStore:
                     schema = Path(__file__).with_name("schema.sql").read_text()
                     await conn.execute(schema.replace("__DIMENSIONS__", str(config.dimensions)))
                     await conn.execute("INSERT INTO memory_config VALUES(true,$1)", config.model_dump())
-                elif not await conn.fetchval(
+                await require_message_provenance(conn, "contexthub_memory.memory_sources")
+                if exists and not await conn.fetchval(
                     "SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='memories'::regclass "
                     "AND attname='rule_parts' AND NOT attisdropped)"
                 ):
@@ -221,7 +236,9 @@ class MemoryStore:
         )
         if sources is not None:
             await conn.execute(
-                "INSERT INTO memory_sources VALUES($1,$2,$3,$4,$5,$6,$7)",
+                "INSERT INTO memory_sources "
+                "(tenant_id, namespace, owner_id, memory_id, version, session_seq, message_refs) "
+                "VALUES ($1,$2,$3,$4,$5,$6,$7)",
                 *trace.args,
                 memory_id,
                 version,

@@ -13,6 +13,20 @@ from contexthub.llm.retry_policy import RecordedCall, ResponseSchemaError
 from contexthub.models.knowledge import canonical_hash
 
 
+def test_unset_request_archive_fields_preserve_recorded_contract():
+    parameters = RequestParameters(
+        output_limit_field="max_tokens",
+        reasoning_effort=None,
+        response_format=None,
+        seed=SeedPolicy(support="unknown", enabled=False),
+        temperature_supported=True,
+    )
+    properties = RequestParameters.model_json_schema()["properties"]
+    recorded = parameters.model_dump(mode="json")
+    for name in ("response_archive_directory", "disabled_unknown_seed_authorization"):
+        assert name in properties and name not in recorded
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("thinking", [None, False, True])
 @pytest.mark.parametrize("recorded", [False, True])

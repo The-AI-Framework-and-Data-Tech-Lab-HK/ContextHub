@@ -1,4 +1,3 @@
-import os
 from .helpers import extraction_response
 from .helpers import rule_item
 from .helpers import bindings_response
@@ -28,11 +27,6 @@ from .helpers import (
     targets_response,
     trigger_response,
 )
-
-JUDGE_SOURCE = (
-    os.environ.get("MEME_OFFICIAL_JUDGE", "outputs/MEME-public/code/eval/judge.py")
-)
-
 
 def frozen_prompts(tmp_path):
     output = tmp_path / "frozen"
@@ -164,10 +158,10 @@ async def test_frozen_prompts_reach_extraction_maintenance_retry_and_answer(
     assert sent[6].endswith("\nFrozen prompt loading test.\n")
 
 
-def test_official_judge_checks_active_frozen_files(tmp_path, monkeypatch):
+def test_official_judge_checks_active_frozen_files(tmp_path, official_judge):
     frozen = frozen_prompts(tmp_path)
-    load_official(JUDGE_SOURCE, prompts=PromptSet(frozen / "meme"))
+    load_official(official_judge, prompts=PromptSet(frozen / "meme"))
     path = frozen / "meme" / "evaluation" / "judge_before_common_prompt.txt"
     path.write_text(path.read_text() + "\nmodified fixture")
     with pytest.raises(ValueError, match="official prompt was modified"):
-        load_official(JUDGE_SOURCE, prompts=PromptSet(frozen / "meme"))
+        load_official(official_judge, prompts=PromptSet(frozen / "meme"))

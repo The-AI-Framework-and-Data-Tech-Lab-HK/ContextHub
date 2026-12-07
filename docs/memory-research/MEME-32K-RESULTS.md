@@ -38,8 +38,8 @@ The pinned inputs are identified by their SHA-256 hashes:
 | MEME `meme_filler32k.json` | `a88d28374a002b3e5b1683fb7201d06a1ce739d2ebf94c971c37bb65cf6ebdd3` |
 | Official `judge.py` | `4d19e4a8acc4f3143ace3b5933aeeb92a91e019d57cd0bba42c3bcba7c91a218` |
 
-The official scorer source is pinned to commit `0271ad85389a963cbc4892a36391f868ba4d18d1`. Detailed checkpoint metadata, source-file hash inventories and restoration logs are retained locally as experiment records.
+The official scorer source is pinned to commit `0271ad85389a963cbc4892a36391f868ba4d18d1`. The [checkpoint in Git history](https://github.com/heathersherry/ContextHub/tree/79f108b7e167e7a8f5d520cbea8698f5df853447/docs/memory-research/checkpoints/meme32k-k60-full100-20261130-r1) contains the metadata and source-file hashes.
 
-Raw reports, case/question results and usage records remain local under `outputs/meme32k-k60-full100-20261130-r1/`; they are not included in a fresh clone. Earlier experiment results and comparisons are also retained locally.
+Raw reports, case/question results and usage records remain local under `outputs/meme32k-k60-full100-20261130-r1/`. The [research guide](README.md#local-experiment-records) links to the historical index and comparisons.
 
 The [runner guide](../../experiments/meme32k/README.md) documents the tracked batch entry point and its different evaluation configuration. Exact replay of this result additionally requires the archived k60 launcher and Luna Responses evaluator. Later source cleanup is not a new benchmark measurement, and hosted model variation can affect future runs.

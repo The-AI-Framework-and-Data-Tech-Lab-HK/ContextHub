@@ -117,7 +117,8 @@ returns context; the application generates its final answer.
 
 Deployment
 ----------
-After installing the server and SDK, configure the existing server environment:
+After installing the server and SDK, set these variables in the project-root .env
+file or the server process environment. Process values take precedence.
   MEMORY_ENABLED=true
   MEMORY_CONFIG_PATH=/absolute/path/to/memory-config.json
   MEMORY_CHAT_API_KEY=...
@@ -150,8 +151,8 @@ detection, and extractor components has been replaced by contexthub.memory.
 Use the MEMORY_* settings above to enable managed memory.
 The earlier S3-S8 and Path A research implementations are archived locally;
 they are not dependencies of this core. Shared S2 execution records, retry and
-validation contracts remain in use. Managed memory initializes its own schema
-and does not require the archived maintenance-barrier Alembic revision 012.
+validation contracts remain in use. Managed memory initializes its own schema.
+The current Alembic revision 012 allows up to five attempts in the public execution ledger.
 
 client.memory.add/list/promote still store, list, and share manually supplied
 content using the existing permissions flow. Memories managed through ingest live
@@ -184,12 +185,13 @@ in integrations/memebench/memory_research/prompts. Each run freezes both sets
 separately, without changing a global prompt path between runs.
 
 New databases can still be initialized with scripts.memory_research.init_db.
-For an existing research database, stop all clients, back it up, and explicitly run:
+The namespace migration requires public.memory_sources.message_refs to have type
+jsonb and a NOT NULL constraint. For a research database that predates message
+references, preserve the original and initialize a fresh database. For a compatible
+dedicated research database, stop all clients, back it up, and run:
   MEMORY_DATABASE_URL=... python -m contexthub.memory.migrate_research
 The migration moves tables and renames scope fields in one transaction, preserving
 memory IDs, versions, provenance, configuration, and original call records.
-This command migrates the earlier research namespace; it is not a general schema
-upgrade tool. Existing databases without the current message-provenance contract
-need a fresh database. The core rejects incompatible schemas rather than silently
-creating an empty store. Preserve old experiment databases and frozen sources;
-old programs should no longer connect to a migrated database.
+The migration checks the message-reference column before moving any tables.
+Startup also checks this column in existing managed-memory databases.
+Keep the original database and frozen source for replaying older experiments.

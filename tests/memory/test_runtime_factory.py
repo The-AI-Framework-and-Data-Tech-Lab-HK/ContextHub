@@ -45,12 +45,13 @@ def test_runtime_rejects_mismatched_index_and_implicit_jev_policy(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_real_lifespan_sdk_and_cleanup(env, tmp_path):
+async def test_real_lifespan_sdk_and_cleanup(env, tmp_path, monkeypatch):
     calls = []
 
     def handler(request):
         calls.append(request.url.path)
         if request.url.path.endswith("/embeddings"):
+            assert request.headers["Authorization"] == "Bearer dotenv-embedding"
             inputs = json.loads(request.content)["input"]
             return httpx.Response(
                 200,
@@ -63,6 +64,7 @@ async def test_real_lifespan_sdk_and_cleanup(env, tmp_path):
                     "usage": {"prompt_tokens": 1, "total_tokens": 1},
                 },
             )
+        assert request.headers["Authorization"] == "Bearer dotenv-chat"
         return httpx.Response(
             200,
             json={
@@ -82,21 +84,28 @@ async def test_real_lifespan_sdk_and_cleanup(env, tmp_path):
 
     path = tmp_path / "config.json"
     path.write_text(json.dumps(config_dict(tmp_path)))
+    dotenv = tmp_path / ".env"
+    values = {
+        "MEMORY_ENABLED": "true",
+        "MEMORY_CONFIG_PATH": str(path),
+        "MEMORY_CHAT_API_KEY": "dotenv-chat",
+        "MEMORY_EMBEDDING_API_KEY": "dotenv-embedding",
+        "TYPESAFE_API_KEY": "dotenv-jev",
+    }
+    for name in values:
+        monkeypatch.delenv(name, raising=False)
+    dotenv.write_text("".join(f"{name}={value}\n" for name, value in values.items()))
     app = create_app(
         Settings(
-            _env_file=None,
+            _env_file=dotenv,
             api_key="fixture",
             database_url=os.environ["MEMORY_DATABASE_URL"],
-            memory_enabled=True,
-            memory_config_path=str(path),
             lifecycle_enabled=False,
             propagation_enabled=False,
         ),
         dependencies=ApplicationDependencies(
             embedding_factory=lambda settings: NoOpEmbeddingClient(),
             chat_factory=lambda settings: Chat(),
-            memory_chat_key="fixture",
-            memory_embedding_key="fixture",
             memory_transport=httpx.MockTransport(handler),
         ),
     )
@@ -125,3 +134,4 @@ async def test_real_lifespan_sdk_and_cleanup(env, tmp_path):
     assert engine.pipeline.extractor.client._client.is_closed
     assert engine.pipeline.retriever.indexer.client._client.is_closed
     assert "/v1/chat/completions" in calls
+    assert "/v1/embeddings" in calls

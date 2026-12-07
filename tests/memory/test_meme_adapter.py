@@ -1,4 +1,3 @@
-import os
 import json
 from types import SimpleNamespace
 import pytest
@@ -81,7 +80,7 @@ async def test_runner_boundaries_all_sessions_and_evaluation_isolation(env, tmp_
 
 
 @pytest.mark.asyncio
-async def test_official_six_tasks_pair_scoring_and_original_denominator(env):
+async def test_official_six_tasks_pair_scoring_and_original_denominator(official_judge, env):
     from contexthub.llm.chat_client import OpenAIChatClient
     import httpx
 
@@ -136,7 +135,7 @@ async def test_official_six_tasks_pair_scoring_and_original_denominator(env):
     # Unanswered Del still counts, cannot get a lucky pass.
     result["after_answers"] = [r for r in result["after_answers"] if r["task_type"] != "Del"]
     scorer = OfficialScorer(
-        os.environ.get("MEME_OFFICIAL_JUDGE", "outputs/MEME-public/code/eval/judge.py"),
+        official_judge,
         client,
         env.store,
         "fixture",

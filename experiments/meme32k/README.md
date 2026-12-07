@@ -117,6 +117,8 @@ Raw outputs remain local/ignored. To publish evidence, review and archive result
 
 ## Offline regression checks
 
+The two official-scoring tests use the pinned `judge.py`. By default they look in `outputs/MEME-public/code/eval/` and skip if the file is absent. Setting `MEME_OFFICIAL_JUDGE` makes a missing file an error. Both paths verify the scorer hash.
+
 Use another dedicated database with the test-only 3-dimensional configuration:
 
 ```bash

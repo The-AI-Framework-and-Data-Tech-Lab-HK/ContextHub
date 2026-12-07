@@ -1,6 +1,6 @@
 # Memory research
 
-Applications and MEME share `contexthub.memory`. This directory publishes the selected MEME result and documents configurations needed by the repository. Earlier results, comparisons, development diaries and generated validation logs remain local research artifacts.
+Applications and MEME share `contexthub.memory`. This directory publishes the selected MEME result and the configurations used by the runner and tests.
 
 | Purpose | Entry point |
 | --- | --- |
@@ -23,6 +23,6 @@ The retained result's configuration is documented separately in [the result page
 
 ## Local experiment records
 
-The complete experiment index remains locally at `MEME-32K-EXPERIMENTS.md`, excluded from Git, so experiment registration can continue without publishing earlier scores.
+The complete experiment index is maintained locally at `docs/memory-research/MEME-32K-EXPERIMENTS.md`. The current tree omits it. The [index at the frozen checkpoint](https://github.com/heathersherry/ContextHub/blob/79f108b7e167e7a8f5d520cbea8698f5df853447/docs/memory-research/MEME-32K-EXPERIMENTS.md) includes earlier scores and comparisons.
 
-Raw reports, traces, detailed checkpoint metadata, source hash inventories, dated provider prices and earlier research implementations remain in ignored local archives under `outputs/`. They are not included in a fresh clone. Preserve these originals when sharing an experiment; the published source version is identified by its Git commit.
+Raw run outputs are archived locally under `outputs/`. The [frozen checkpoint metadata](https://github.com/heathersherry/ContextHub/tree/79f108b7e167e7a8f5d520cbea8698f5df853447/docs/memory-research/checkpoints/meme32k-k60-full100-20261130-r1) includes the configuration record and source hashes.

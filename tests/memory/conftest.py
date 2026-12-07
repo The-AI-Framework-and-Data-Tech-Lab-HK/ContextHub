@@ -53,6 +53,20 @@ CONFIG = json.loads(
 )
 
 
+@pytest.fixture
+def official_judge():
+    configured = os.getenv("MEME_OFFICIAL_JUDGE")
+    if configured is not None:
+        path = Path(configured)
+        if not path.is_file():
+            pytest.fail(f"MEME_OFFICIAL_JUDGE must point to the pinned judge.py: {path}")
+        return path
+    path = Path(__file__).resolve().parents[2] / "outputs/MEME-public/code/eval/judge.py"
+    if not path.is_file():
+        pytest.skip("Set MEME_OFFICIAL_JUDGE to run the official MEME scorer tests")
+    return path
+
+
 @pytest_asyncio.fixture
 async def env(tmp_path):
     dsn = os.getenv("MEMORY_DATABASE_URL")

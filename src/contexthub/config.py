@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,6 +26,9 @@ class Settings(BaseSettings):
     embedding_model: str = "text-embedding-3-small"
     memory_enabled: bool = False
     memory_config_path: str | None = None
+    memory_chat_api_key: str = Field(default="", repr=False, exclude=True)
+    memory_embedding_api_key: str = Field(default="", repr=False, exclude=True)
+    typesafe_api_key: str = Field(default="", repr=False, exclude=True)
     propagation_enabled: bool = True
     propagation_sweep_interval: int = 30    # Seconds between recovery sweeps.
     propagation_lease_timeout: int = 300    # Seconds before reclaiming processing leases.

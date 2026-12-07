@@ -10,6 +10,7 @@ import os
 
 import asyncpg
 
+from .storage import require_message_provenance
 
 TABLES = (
     "session_records",
@@ -38,6 +39,7 @@ async def migrate(dsn):
                 + ",".join("public." + t for t in ("research_config", *TABLES))
                 + " IN ACCESS EXCLUSIVE MODE"
             )
+            await require_message_provenance(conn, "public.memory_sources")
             await conn.execute("CREATE SCHEMA contexthub_memory")
             for table in ("research_config", *TABLES):
                 await conn.execute(

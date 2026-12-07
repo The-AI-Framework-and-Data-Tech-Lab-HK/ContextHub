@@ -1,7 +1,6 @@
 """Application entry point."""
 
 from contextlib import asynccontextmanager, AsyncExitStack
-import os
 from dataclasses import dataclass
 
 import asyncpg
@@ -65,9 +64,6 @@ class ApplicationDependencies:
     embedding_factory: object = None
     chat_factory: object = None
     memory_transport: object = None
-    memory_chat_key: str | None = None
-    memory_embedding_key: str | None = None
-    memory_jev_key: str | None = None
 
 
 @asynccontextmanager
@@ -79,12 +75,9 @@ async def lifespan(app: FastAPI):
         # Validate configuration before starting clients or background services.
         try:
             memory_config = MemoryConfig.load(settings.memory_config_path)
-            memory_chat_key = dependencies.memory_chat_key or os.environ.get("MEMORY_CHAT_API_KEY")
-            memory_embedding_key = dependencies.memory_embedding_key or os.environ.get("MEMORY_EMBEDDING_API_KEY")
-            if not memory_chat_key or not memory_embedding_key:
+            if not settings.memory_chat_api_key or not settings.memory_embedding_api_key:
                 raise ValueError("memory credentials missing")
-            memory_jev_key = dependencies.memory_jev_key or os.environ.get("TYPESAFE_API_KEY")
-            if memory_config.uses_jev and not memory_jev_key:
+            if memory_config.uses_jev and not settings.typesafe_api_key:
                 raise ValueError("memory Jev credential missing")
         except Exception:
             raise RuntimeError("memory_configuration_invalid") from None
@@ -147,8 +140,8 @@ async def lifespan(app: FastAPI):
         if memory_config is not None:
             memory_engine = await create_memory_engine(
                 settings.asyncpg_database_url, memory_config,
-                chat_key=memory_chat_key, embedding_key=memory_embedding_key,
-                jev_key=memory_jev_key,
+                chat_key=settings.memory_chat_api_key, embedding_key=settings.memory_embedding_api_key,
+                jev_key=settings.typesafe_api_key,
                 transport=dependencies.memory_transport,
             )
             stack.push_async_callback(memory_engine.close)

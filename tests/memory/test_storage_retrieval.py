@@ -9,7 +9,16 @@ from contexthub.memory.schemas import (
     normalize_entities,
     vector_literal,
 )
-from contexthub.memory.storage import MemoryStore
+from contexthub.memory.storage import MemoryStore, require_message_provenance
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("column", ["session_seq integer[]", "message_refs text NOT NULL", "message_refs jsonb"])
+async def test_source_table_requires_nonnullable_jsonb_message_refs(env, column):
+    async with env.store.pool.acquire() as conn, conn.transaction():
+        await conn.execute(f"CREATE TEMP TABLE sources ({column}) ON COMMIT DROP")
+        with pytest.raises(ValueError, match="initialize a fresh memory database"):
+            await require_message_provenance(conn, "pg_temp.sources")
 
 
 async def session(env, seq, timestamp=None):
