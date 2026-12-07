@@ -1,0 +1,74 @@
+diff --git a/code/agents/_model_utils.py b/code/agents/_model_utils.py
+index 45891ba..a0a268c 100644
+--- a/code/agents/_model_utils.py
++++ b/code/agents/_model_utils.py
+@@ -52,6 +52,9 @@ def make_openai_client(model: str, api_key: str = None):
+     - Plain OpenAI model → default (no base_url, key=OPENAI_API_KEY)
+     """
+     from openai import OpenAI
++    if model in ("deepseek-flash", "deepseek-v4.1-flash"):
++        from providers import memory_client
++        return memory_client(model)
+     if is_openrouter_model(model):
+         return OpenAI(
+             api_key=api_key or os.environ.get("OPENROUTER_API_KEY"),
+diff --git a/code/agents/graphiti_memory.py b/code/agents/graphiti_memory.py
+index 03723ae..3398900 100644
+--- a/code/agents/graphiti_memory.py
++++ b/code/agents/graphiti_memory.py
+@@ -57,7 +57,10 @@ class GraphitiMemory(BaseMemorySystem):
+         self._internal_model = internal_model
+
+         if internal_model:
+-            if internal_model.startswith("claude"):
++            if internal_model in ("deepseek-flash", "deepseek-v4.1-flash"):
++                from providers import graphiti_client
++                self.client = Graphiti(neo4j_uri, neo4j_user, neo4j_password, llm_client=graphiti_client(internal_model))
++            elif internal_model.startswith("claude"):
+                 from graphiti_core.llm_client.anthropic_client import AnthropicClient
+                 from graphiti_core.llm_client.config import LLMConfig
+                 # Read ANTHROPIC_API_KEY directly: the answering-LLM api_key
+diff --git a/code/agents/karpathy_system.py b/code/agents/karpathy_system.py
+index 4c5df9c..840ffea 100644
+--- a/code/agents/karpathy_system.py
++++ b/code/agents/karpathy_system.py
+@@ -204,7 +204,7 @@ class KarpathyWikiMemory(BaseMemorySystem):
+                     loop.run_until_complete(compile_daily_log(daily_file, self._compile_state, **cdl_kwargs))
+                     compiled += 1
+                 except Exception as e:
+-                    print(f"      [karpathy] compile error: {e}")
++                    raise
+             print(f"      [karpathy] compile summary: {compiled} compiled, {skipped} skipped (unchanged)")
+         finally:
+             for k, v in orig.items():
+@@ -220,7 +220,7 @@ class KarpathyWikiMemory(BaseMemorySystem):
+                 n_articles = len(list((self._work_dir / "knowledge" / "concepts").glob("*.md")))
+                 print(f"      [karpathy] retrieve — compile done ({n_articles} articles)")
+             except Exception as e:
+-                print(f"      [karpathy] retrieve — compile failed: {e}")
++                raise
+             self._needs_compile = False
+
+         print(f"      [karpathy] retrieve — query start: {question[:60]}")
+diff --git a/code/agents/mem0_memory.py b/code/agents/mem0_memory.py
+index 8e31965..dfc1c1e 100644
+--- a/code/agents/mem0_memory.py
++++ b/code/agents/mem0_memory.py
+@@ -170,7 +170,8 @@ class Mem0Memory(BaseMemorySystem):
+             config["llm"] = {"provider": provider, "config": llm_conf}
+         # else: no llm config → Mem0 uses its native default (gpt-5-mini)
+
+-        self.memory = Memory.from_config(config)
++        from providers import mem0_memory
++        self.memory = mem0_memory(config)
+         self._user_id = None
+         self._last_retrieved_context = ""
+         self._internal_model = internal_model
+@@ -282,5 +283,6 @@ class Mem0Memory(BaseMemorySystem):
+             if provider == "openai" and is_reasoning_model(self._internal_model):
+                 llm_conf["reasoning_effort"] = DEFAULT_REASONING_EFFORT
+             config["llm"] = {"provider": provider, "config": llm_conf}
+-        self.memory = Memory.from_config(config)
++        from providers import mem0_memory
++        self.memory = mem0_memory(config)
+         self._last_retrieved_context = ""

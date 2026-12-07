@@ -12,6 +12,8 @@ from .exceptions import (
     ServerError,
 )
 from .models import (
+    MemoryMessage, MemoryIngestRequest, MemoryIngestResult,
+    MemoryContextRequest, MemoryContextItem, MemoryContextResult,
     AccessPolicyRecord,
     AuditAction,
     AuditEntryRecord,
@@ -47,6 +49,8 @@ from .models import (
 )
 
 __all__ = [
+    "MemoryMessage", "MemoryIngestRequest", "MemoryIngestResult",
+    "MemoryContextRequest", "MemoryContextItem", "MemoryContextResult",
     # Client
     "ContextHubClient",
     # Exceptions

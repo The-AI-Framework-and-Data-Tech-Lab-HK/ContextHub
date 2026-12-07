@@ -9,6 +9,7 @@ import httpx
 
 from .exceptions import ContextHubError, raise_for_status
 from .models import (
+    MemoryIngestRequest, MemoryIngestResult, MemoryContextRequest, MemoryContextResult,
     AccessPolicyRecord,
     AuditAction,
     AuditEntryRecord,
@@ -168,6 +169,14 @@ class _MemoryNamespace:
 
     def __init__(self, client: ContextHubClient) -> None:
         self._c = client
+
+    async def ingest(self, request: MemoryIngestRequest) -> MemoryIngestResult:
+        data = await self._c._post("/api/v1/memories/ingest", json=request.model_dump(mode="json"))
+        return MemoryIngestResult.model_validate(data)
+
+    async def context(self, request: MemoryContextRequest) -> MemoryContextResult:
+        data = await self._c._post("/api/v1/memories/context", json=request.model_dump(mode="json"))
+        return MemoryContextResult.model_validate(data)
 
     async def add(self, *, content: str, tags: list[str] | None = None) -> ContextRecord:
         body: dict[str, Any] = {"content": content}
@@ -463,6 +472,8 @@ class ContextHubClient:
         account_id: str,
         agent_id: str,
         timeout: float = 30.0,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._base_url = url.rstrip("/")
         self._http = httpx.AsyncClient(
@@ -473,6 +484,7 @@ class ContextHubClient:
                 "X-Agent-Id": agent_id,
             },
             timeout=timeout,
+            transport=transport,
         )
         self.context = _ContextNamespace(self)
         self.memory = _MemoryNamespace(self)

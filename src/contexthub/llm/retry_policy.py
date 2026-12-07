@@ -22,8 +22,9 @@ class ResponseSchemaError(ValueError):
 
 
 class RetryPolicy(Contract):
-    max_attempts: Positive = Field(le=3)
+    max_attempts: Positive = Field(le=5)
     timeout_seconds: float = Field(gt=0, allow_inf_nan=False)
+    timeout_increment_seconds: float = Field(default=0, ge=0, allow_inf_nan=False)
     backoff_seconds: tuple[float, ...]
     retry_status_codes: tuple[int, ...]
     retry_transport_errors: tuple[str, ...]
@@ -50,13 +51,40 @@ class RetryPolicy(Contract):
             raise ContractError("non_transient_retry_class")
         return self
 
+    def timeout_for_attempt(self, attempt: int) -> float:
+        return self.timeout_seconds + (attempt - 1) * self.timeout_increment_seconds
+
     def is_retryable(self, error: BaseException) -> bool:
+        if isinstance(error, TimeoutError):
+            return True
         if isinstance(error, httpx.HTTPStatusError):
+            body = error.response.text.casefold()
+            if any(code in body for code in ('insufficient_quota','insufficient_balance','insufficient balance','billing_hard_limit','余额不足','credit balance')):
+                return False
             return error.response.status_code in self.retry_status_codes
         return (
             isinstance(error, httpx.TransportError)
             and type(error).__name__ in self.retry_transport_errors
         )
+
+
+    def delay(self, attempt, error):
+        delay = self.backoff_seconds[attempt - 1]
+        if isinstance(error, httpx.HTTPStatusError):
+            value = error.response.headers.get('Retry-After')
+            if value:
+                from email.utils import parsedate_to_datetime
+                from datetime import datetime, timezone
+                try:
+                    requested = float(value)
+                except ValueError:
+                    try:
+                        requested = (parsedate_to_datetime(value)-datetime.now(timezone.utc)).total_seconds()
+                    except (ValueError, TypeError, OverflowError):
+                        requested = 0
+                if math.isfinite(requested):
+                    delay = max(delay, requested)
+        return delay
 
 
 @dataclass(frozen=True)
@@ -65,6 +93,7 @@ class RecordedCall:
     policy: RetryPolicy
     recorder: AttemptSink
     price: PriceBasis | None = None
+    capture_raw_output: bool = False
     # The validator runs inside the attempt so schema failures preserve usage.
     validate_response: Callable[[str], None] | None = None
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
