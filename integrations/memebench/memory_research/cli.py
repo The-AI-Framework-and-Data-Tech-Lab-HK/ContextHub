@@ -33,6 +33,10 @@ from contexthub.memory.jev_intent_classifier import JevIntentClassifier
 from contexthub.memory.factory import assemble_memory_engine
 from contexthub.memory.prompts_config import PromptSet
 from .runner import (
+    ANSWER_MAX_TOKENS,
+    ANSWER_MODEL,
+    EVALUATION_TEMPERATURE,
+    JUDGE_MODEL,
     MemoryAnswerer,
     OfficialScorer,
     run_episode,
@@ -41,6 +45,7 @@ from .runner import (
 )
 
 ROOT = Path(__file__).resolve().parents[3]
+EVALUATION_PROVIDER = "openlux"
 DATA_SHA = "a88d28374a002b3e5b1683fb7201d06a1ce739d2ebf94c971c37bb65cf6ebdd3"
 
 
@@ -206,8 +211,8 @@ def freeze(output, config, args):
                 "reasoning_effort": memory_effort,
                 "temperature": "omitted", "max_tokens": "omitted",
             },
-            "answer": {"model": "gpt-4.1-mini", "temperature": 0, "max_tokens": 500},
-            "judge": {"model": "gpt-4o", "temperature": 0, "max_tokens": "omitted"},
+            "answer": {"model": ANSWER_MODEL, "temperature": EVALUATION_TEMPERATURE, "max_tokens": ANSWER_MAX_TOKENS},
+            "judge": {"model": JUDGE_MODEL, "temperature": EVALUATION_TEMPERATURE, "max_tokens": "omitted"},
             "embedding": {"provider": args.embedding_provider,
                           "model": config["index"]["embedding_model"],
                           "dimensions": config["index"]["dimensions"]},
@@ -424,11 +429,12 @@ async def run(args):
     run_id = getattr(args, "resume_run_id", None) or f"memory-{args.mode}-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{uuid4().hex[:8]}"
     output = args.output / run_id
     providers = json.loads((ROOT / "model_providers.local.json").read_text())
-    provider = next(p for p in providers["targets"] if p["label"] == "openai")
-    if provider["base_url"].rstrip("/") != "https://api.openai.com/v1":
-        raise ValueError("openai endpoint differs from fixed design")
-    memory_provider = next(p for p in providers["targets"] if p["label"] == args.memory_provider)
-    embedding_provider = next(p for p in providers["targets"] if p["label"] == args.embedding_provider)
+    targets = {target["label"]: target for target in providers["targets"]}
+    provider = targets[EVALUATION_PROVIDER]
+    if provider["base_url"].rstrip("/") != "https://api.openlux.ai/v1":
+        raise ValueError("OpenLux endpoint differs from the MEME evaluation protocol")
+    memory_provider = targets[args.memory_provider]
+    embedding_provider = targets[args.embedding_provider]
     embedding_config = EmbeddingConfig(
         model=index_config.embedding_model,
         base_url=embedding_provider["base_url"],
@@ -472,28 +478,26 @@ async def run(args):
                 else None
             )
 
-        def chat(*, judge=False, memory=False):
-            assert args.memory_provider == "deepseek" and args.memory_model == "deepseek-flash"
-            params = memory_request_parameters(args.memory_model) if memory else RequestParameters(
-                output_limit_field="max_completion_tokens",
-                reasoning_effort="low" if judge else "none",
-                response_format="json_object" if judge else None,
+        def chat(target, model, *, temperature=None, parameters=None, response_format=None):
+            params = parameters or RequestParameters(
+                output_limit_field="max_tokens",
+                reasoning_effort=None,
+                response_format=response_format,
                 seed=SeedPolicy(support="unknown", enabled=False),
-                temperature_supported=not judge,
+                temperature_supported=True,
                 disabled_unknown_seed_authorization="No seed parameter is sent in the memory research run",
             )
             params = params.model_copy(update={"response_archive_directory": str((output / "http-responses").resolve())})
-            selected_provider = memory_provider if memory else provider
-            assert selected_provider["base_url"].rstrip("/") == ("https://api.deepseek.com" if memory else "https://api.openai.com/v1")
-            c = OpenAIChatClient(selected_provider["api_key"], base_url=selected_provider["base_url"],
-                model=args.memory_model if memory else "gpt-6-luna",
-                temperature=0 if not memory and not judge else None, timeout=60, request_parameters=params)
+            c = OpenAIChatClient(
+                target["api_key"], base_url=target["base_url"], model=model,
+                temperature=temperature, timeout=60, request_parameters=params,
+            )
             clients.append(c)
             return c
 
-        maintenance = chat(memory=True)
-        answer_client = chat()
-        judge_client = chat(judge=True)
+        maintenance = chat(memory_provider, args.memory_model, parameters=memory_request_parameters(args.memory_model))
+        answer_client = chat(provider, ANSWER_MODEL, temperature=EVALUATION_TEMPERATURE)
+        judge_client = chat(provider, JUDGE_MODEL, temperature=EVALUATION_TEMPERATURE, response_format="json_object")
         emb = RecordedEmbeddingClient(
             embedding_config,
             api_key=embedding_provider["api_key"],
@@ -525,7 +529,7 @@ async def run(args):
         )
         retriever = pipeline.pipeline.retriever
         answerer = MemoryAnswerer(
-            store, retriever, answer_client, retry, price("gpt-6-luna"), prompts=evaluation_prompts, contexts=pipeline.contexts
+            store, retriever, answer_client, retry, price(ANSWER_MODEL), prompts=evaluation_prompts, contexts=pipeline.contexts
         )
         scorer = OfficialScorer(
             args.official_judge,
@@ -533,7 +537,7 @@ async def run(args):
             store,
             manifest["code_version"],
             retry.model_copy(update={"max_attempts": 1, "backoff_seconds": ()}),
-            price("gpt-6-luna"), prompts=evaluation_prompts,
+            price(JUDGE_MODEL), prompts=evaluation_prompts,
         )
         reports = []
         for episode in episodes:

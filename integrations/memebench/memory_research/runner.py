@@ -15,6 +15,10 @@ from contexthub.memory.schemas import MemoryScope
 from .official import load_official
 
 TASKS = ("Cas", "Abs", "Del", "ER", "Agg", "Tr")
+ANSWER_MODEL = "gpt-4.1-mini"
+JUDGE_MODEL = "gpt-4o"
+ANSWER_MAX_TOKENS = 500
+EVALUATION_TEMPERATURE = 0
 
 
 @contextmanager
@@ -74,10 +78,10 @@ class MemoryAnswerer:
             )
             text = await self.client.complete(
                 rendered,
-                max_tokens=500,
+                max_tokens=ANSWER_MAX_TOKENS,
                 call=context.make(
                     "answer",
-                    {"prompt": rendered, "temperature": 0, "max_tokens": 500},
+                    {"prompt": rendered, "temperature": EVALUATION_TEMPERATURE, "max_tokens": ANSWER_MAX_TOKENS},
                     self.retry,
                     price=self.price,
                 ),
@@ -254,7 +258,7 @@ class OfficialScorer:
                     bridge = SimpleNamespace(
                         chat=SimpleNamespace(completions=SimpleNamespace(create=create))
                     )
-                    official = self.cls(bridge, model="gpt-6-luna", max_retries=3)
+                    official = self.cls(bridge, model=JUDGE_MODEL, max_retries=3)
                     try:
                         if q["task_type"].split(" (")[0] == "Agg":
                             verdict = await asyncio.to_thread(

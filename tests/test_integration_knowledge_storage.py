@@ -6,6 +6,7 @@ Never requests db_pool/clean_db from the legacy conftest. No TRUNCATE.
 import asyncio
 import os
 from datetime import datetime, timezone, timedelta
+from pathlib import Path
 from urllib.parse import urlparse
 from uuid import uuid4
 
@@ -13,6 +14,7 @@ import asyncpg
 import httpx
 import pytest
 import pytest_asyncio
+from alembic.script import ScriptDirectory
 
 from contexthub.db.codecs import init_pg_connection
 from contexthub.db.repository import PgRepository
@@ -68,9 +70,8 @@ async def s2_repo():
                 "SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user"
             )
             assert not row["rolsuper"] and not row["rolbypassrls"]
-            assert (
-                await conn.fetchval("SELECT version_num FROM alembic_version") == "010"
-            )
+            migrations = ScriptDirectory(str(Path(__file__).resolve().parents[1] / "alembic"))
+            assert await conn.fetchval("SELECT version_num FROM alembic_version") == migrations.get_current_head()
             assert (
                 await conn.fetchval("SELECT to_regclass('propagation_recompute_work')")
                 is None
@@ -453,6 +454,35 @@ async def test_transaction_rollback(s2_repo):
     async with s2_repo.session(account) as db:
         with pytest.raises(ContractError, match="artifact_missing"):
             await a.get(db, ref)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("success_on", [4, 5])
+async def test_public_ledger_persists_late_retry_success(s2_repo, success_on):
+    ledger = ExecutionLedger(s2_repo)
+    call = RecordedCall(identity(), policy(max_attempts=5, backoff_seconds=(0,) * 4), ledger)
+    requests = 0
+
+    def respond(request):
+        nonlocal requests
+        requests += 1
+        if requests < success_on:
+            return httpx.Response(503, json={"error": "temporarily unavailable"})
+        return httpx.Response(200, json={"model": "fixture", "choices": [{"message": {"content": "ok"}}]})
+
+    client = OpenAIChatClient("fixture", model="fixture", transport=httpx.MockTransport(respond))
+    try:
+        assert await client.complete("retry", call=call) == "ok"
+    finally:
+        await client.close()
+    records = await ledger.records(call.identity.account_id, call.identity.call_id)
+    assert requests == success_on
+    assert [(r.attempt_no, r.phase) for r in records] == [
+        (n, phase) for n in range(1, success_on + 1) for phase in ("started", "finished")
+    ]
+    assert [r.stop_reason for r in records if r.phase == "finished"] == [
+        *(["retry_scheduled"] * (success_on - 1)), "success"
+    ]
 
 
 @pytest.mark.asyncio

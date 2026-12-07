@@ -9,7 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from .cli import DATA_SHA, TASKS, argument_parser
+from .cli import DATA_SHA, EVALUATION_PROVIDER, TASKS, argument_parser
 from .official import load_official
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -118,8 +118,9 @@ def main():
     if not os.environ.get("MEMORY_DATABASE_URL"):
         parser.error("Set MEMORY_DATABASE_URL to an initialized dedicated database")
     providers = read(ROOT / "model_providers.local.json")["targets"]
-    selected = {p["label"]: p for p in providers if p["label"] in ("deepseek", "aliyun", "openlux")}
-    if set(selected) != {"deepseek", "aliyun", "openlux"} or any(
+    required = {"deepseek", "aliyun", EVALUATION_PROVIDER}
+    selected = {p["label"]: p for p in providers if p["label"] in required}
+    if set(selected) != required or any(
         not p.get("api_key") or p["api_key"].startswith("REPLACE_") for p in selected.values()
     ):
         parser.error("Fill all three providers in model_providers.local.json")
