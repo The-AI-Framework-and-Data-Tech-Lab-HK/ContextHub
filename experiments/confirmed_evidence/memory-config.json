@@ -1,0 +1,137 @@
+{
+  "index": {
+    "dimensions": 1024,
+    "embedding_model": "text-embedding-v4",
+    "document_prefix": "",
+    "query_prefix": "",
+    "text_config": "pg_catalog.english"
+  },
+  "retrieval": {
+    "text_k": 20,
+    "vector_k": 20,
+    "rrf_c": 60.0,
+    "hybrid_limit": 20,
+    "entity_k": 10,
+    "topic_similarity_threshold": 0.8
+  },
+  "chat_model": "gpt-5.6-luna",
+  "chat_base_url": "https://api.openai.com/v1",
+  "request_parameters": {
+    "schema_version": 1,
+    "version": "chat-request-v1",
+    "output_limit_field": "max_completion_tokens",
+    "reasoning_effort": "none",
+    "response_format": null,
+    "seed": {
+      "schema_version": 1,
+      "support": "unknown",
+      "enabled": false,
+      "value": null,
+      "evidence_reference": null
+    },
+    "temperature_supported": true,
+    "disabled_unknown_seed_authorization": "No seed parameter is sent in the memory research run"
+  },
+  "retry": {
+    "schema_version": 1,
+    "max_attempts": 5,
+    "timeout_seconds": 120.0,
+    "timeout_increment_seconds": 30.0,
+    "backoff_seconds": [
+      10.0,
+      30.0,
+      30.0,
+      30.0
+    ],
+    "retry_status_codes": [
+      429,
+      500,
+      502,
+      503,
+      504
+    ],
+    "retry_transport_errors": [
+      "ConnectError",
+      "ReadError",
+      "WriteError",
+      "RemoteProtocolError",
+      "ConnectTimeout",
+      "ReadTimeout",
+      "WriteTimeout",
+      "PoolTimeout"
+    ]
+  },
+  "embedding": {
+    "schema_version": 1,
+    "model": "text-embedding-v4",
+    "base_url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+    "dimensions": 1024,
+    "send_dimensions": true,
+    "max_batch": 1,
+    "retry": {
+      "schema_version": 1,
+      "max_attempts": 3,
+      "timeout_seconds": 60.0,
+      "timeout_increment_seconds": 0.0,
+      "backoff_seconds": [
+        10.0,
+        30.0
+      ],
+      "retry_status_codes": [
+        429,
+        500,
+        502,
+        503,
+        504
+      ],
+      "retry_transport_errors": [
+        "ConnectError",
+        "ReadError",
+        "WriteError",
+        "RemoteProtocolError",
+        "ConnectTimeout",
+        "ReadTimeout",
+        "WriteTimeout",
+        "PoolTimeout"
+      ]
+    }
+  },
+  "code_version": "1e04331b9e4a670465e62406cc7ea748ffa98bc1:857c356585dc370b38e5473b08ced50bea0d226b2d67f48590be141e0bacc532",
+  "initialize": true,
+  "add_groups": true,
+  "candidate_gate_backend": "jev",
+  "p1_backend": "jev",
+  "p2_direct_backend": "jev",
+  "answer_selection_backend": "jev",
+  "p1_jev_threshold": 0.5,
+  "jev_retry": {
+    "schema_version": 1,
+    "max_attempts": 3,
+    "timeout_seconds": 60.0,
+    "timeout_increment_seconds": 0.0,
+    "backoff_seconds": [
+      10.0,
+      30.0
+    ],
+    "retry_status_codes": [
+      429,
+      500,
+      502,
+      503,
+      504,
+      529
+    ],
+    "retry_transport_errors": [
+      "ConnectError",
+      "ReadError",
+      "WriteError",
+      "RemoteProtocolError",
+      "ConnectTimeout",
+      "ReadTimeout",
+      "WriteTimeout",
+      "PoolTimeout"
+    ]
+  },
+  "resolve_query_target": true,
+  "verify_evidence_lookup": true
+}

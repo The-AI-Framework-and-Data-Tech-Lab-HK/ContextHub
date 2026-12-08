@@ -1,0 +1,29 @@
+{
+  "dataset_sha256": "a88d28374a002b3e5b1683fb7201d06a1ce739d2ebf94c971c37bb65cf6ebdd3",
+  "excluded_cases": [
+    "pl_003",
+    "pl_006",
+    "pl_009",
+    "pl_010",
+    "pl_019",
+    "pl_021",
+    "pl_037",
+    "pl_040",
+    "sw_004",
+    "sw_006",
+    "sw_013",
+    "sw_014",
+    "sw_024",
+    "sw_030",
+    "sw_033",
+    "sw_047"
+  ],
+  "historical_source_sha256": {
+    "run_panel.py": "5e2f30ae3910900eca057acf63bf0e5114176232018636d97331675732728ffe",
+    "selector.py": "48f4474bfe37a586d3da205a7f09a2204283f774d794aee8b2081da6b8c70e0e"
+  },
+  "episodes": 84,
+  "session_count": 1798,
+  "before_questions": 421,
+  "after_questions": 589
+}
