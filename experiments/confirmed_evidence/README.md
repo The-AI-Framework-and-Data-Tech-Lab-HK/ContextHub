@@ -1,29 +1,31 @@
-# December 7 shared evidence pipeline
+# Managed memory benchmarks for MEME and MemDerive
 
-ContextHub now runs the December 7 pipeline by default through `MemoryEngine.ingest()` and `MemoryEngine.context()`. The [core implementation](../../src/contexthub/memory/confirmed_evidence/) owns retrieval, grouping, ranking and review. This directory contains the benchmark adapters, historical receipts, reader and scoring commands. See the [application guide](../../docs/memory-core.txt) and the [two-question migration check](migration-check.md).
+Both adapters call the same `MemoryEngine.ingest()` and `MemoryEngine.context()` methods as applications. The [core library](../../src/contexthub/memory/confirmed_evidence/) groups related memories, retrieves evidence from original messages and reviews the context returned to the reader. This directory contains the dataset adapters, reader prompts, scoring commands and [verification report](migration-check.md). For service configuration, see the [application guide](../../docs/memory-core.txt).
 
-For historical comparisons, PR #55 is the retained MEME baseline (merge `89f5f1714`). The experiment-only December 7 reference is commit `b106cebd4`. New benchmark runs record the pipeline identifier, Git revision, writer and reader in `run.json`.
+New benchmark runs record their pipeline identifier, Git revision, writer and reader in `run.json`. The retained MEME baseline is PR #55 (merge `89f5f1714`).
 
-## Replay one real question
+## Test evidence selection
 
-From the repository root, use Python 3.12 or later. The installation and the first tokenizer download require internet access. Subsequent replay uses the cached vocabulary and the checked-in receipts.
+From the repository root, install the project with Python 3.12 or later. The first tokenizer download requires internet access. Once cached, the [synthetic library example](../../tests/memory/test_evidence_selection.py) runs without a database or model service.
 
 ```sh
-python -m venv .venv
-. .venv/bin/activate
-python -m pip install -e .
-export TIKTOKEN_CACHE_DIR="$VIRTUAL_ENV/tiktoken-cache"
+python -m pip install -e '.[dev]'
 python -c 'import tiktoken; tiktoken.get_encoding("o200k_base")'
-
-replay_dir="$(mktemp -d)"
-python -m experiments.confirmed_evidence.run_panel \
-  experiments/confirmed_evidence/example "$replay_dir" --verify
-python -m unittest experiments.confirmed_evidence.test_replay
+python -m pytest -q tests/memory/test_evidence_selection.py
 ```
 
-Expect one `strict` selection. Verification compares the ranking input, initial packet, review request and complete final packet (including the reader request) to the archive. Inspect `$replay_dir/confirmed/q057.json` and `$replay_dir/ranking-manifest.json`. For a prepared phase, the same command accepts its directory in place of the example. With `--live`, a missing decision is requested from Jev and cached by the hash of the complete request.
+### Replay the archived ShopOps question
 
-The example contains a subset of the **DeriveMem** authors' synthetic **ShopOps W1**, formal-set-v1.16, question q057. Adaptations include ContextHub's event and memory representations, model decisions and packed prompts. Only atoms referenced by this question and the model/decision fields used for replay are included. [DeriveMem source](https://anonymous.4open.science/r/DeriveMem-67C6/) · [Data license (CC BY 4.0)](example/DATA-LICENSE.md)
+The [original q057 inputs, model decisions and expected outputs](https://github.com/heathersherry/ContextHub/tree/b106cebd4a4c939663b37aa8bd9e1f871cfb3290/experiments/confirmed_evidence/example) are preserved with their dataset attribution at the experiment-only revision. To check the current selector against those records, extract just the example into a temporary directory. If your clone lacks the archived commit, fetch it first with `git fetch https://github.com/heathersherry/ContextHub.git b106cebd4a4c939663b37aa8bd9e1f871cfb3290`.
+
+```sh
+archive_dir="$(mktemp -d)"
+replay_dir="$(mktemp -d)"
+git archive b106cebd4a4c939663b37aa8bd9e1f871cfb3290:experiments/confirmed_evidence/example | tar -x -C "$archive_dir"
+python -m experiments.confirmed_evidence.run_panel "$archive_dir" "$replay_dir" --verify
+```
+
+Expect one `strict` selection. Verification compares the ranking input, initial evidence, review request and final reader request with the archive, without making model calls.
 
 ## Run from public inputs
 

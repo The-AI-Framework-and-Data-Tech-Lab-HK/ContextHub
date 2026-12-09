@@ -1,4 +1,4 @@
-# December 9 migration check
+# Managed memory verification
 
 The reference was PR #56 at `b106cebd4`, running the December 7 frozen engine. The application path was the core factory with the default configuration, called through `MemoryEngine.ingest()` and `MemoryEngine.context()`. PR #55 remains identifiable by its merge commit `89f5f1714`.
 
@@ -23,3 +23,7 @@ Digests use UTF-8 JSON with sorted keys, no separator whitespace and ASCII escap
 ## Writing into an empty database
 
 One real source message from each case was also ingested in isolation using GPT-6 Luna with reasoning disabled. For comparison, the core reused the reference run's provider responses and newly allocated memory UUIDs. This keeps UUID ordering from changing the group-assignment prompt. MEME message `s15m01` produced the same fact, conditional rule and complementary group. ShopOps event `s1_e238` produced the same single fact without a group. The core also persisted each external source ID. These checks did not rewrite either benchmark's full history or estimate benchmark-wide accuracy.
+
+## End-to-end ShopOps check
+
+A separate run at `5f253c506` started with an empty database and ingested all 459 ShopOps W1 events across 77 sessions. Question q004 was selected in advance from cases where the reference run had passed both official metrics. Extraction and answering used GPT-6 Luna with reasoning disabled. The reader answered once. It returned 445 CR for the Mirelight turntable and cited `s1_e195`, matching the historical answer and citation. Both the official answer and joint answer-and-citation scores were 1/1. This run evaluated only q004.

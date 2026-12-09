@@ -95,7 +95,7 @@ configure proxy timeouts accordingly.
 
 A context request contains the namespace and query. Auto mode infers the retrieval
 purpose. Answer and policy modes use current memories and applicable rules.
-History mode admits usable historical versions. The December 7 default also
+History mode admits usable historical versions. The default context selector also
 ranks original messages from up to 15 sessions using BM25. Source messages
 attributed to a forgotten memory are excluded from raw-session retrieval.
 
