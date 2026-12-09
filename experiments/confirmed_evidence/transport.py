@@ -4,7 +4,7 @@ import asyncio
 import json
 import httpx
 from contexthub.llm.jev_client import JevClient
-from .policy import digest
+from contexthub.memory.confirmed_evidence.policy import digest
 
 
 def read(path):

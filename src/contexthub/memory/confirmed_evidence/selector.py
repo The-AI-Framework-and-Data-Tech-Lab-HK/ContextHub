@@ -1,8 +1,10 @@
-"""Confirmed-evidence selection for either benchmark's frozen retrieval inputs."""
+"""Rank and review evidence within the reference reader budget."""
 
 from copy import deepcopy
 import json
 from math import inf
+
+from . import policy
 
 
 RAW_FORMAT = (" E labels are original activity-log events, in the format time | source | original text."
@@ -29,7 +31,7 @@ def memory_candidates(combined):
     return data
 
 
-def initial_packet(policy, pack_slots, data, ranking, atoms, cap, reference):
+def initial_packet(data, ranking, atoms, cap, reference):
     order = list(dict.fromkeys(ranking["reserved"] + ranking["ranked"]))
     priority = {ref: i for i, ref in enumerate(order)}
     template = cap["template"]["messages"][0]["content"]
@@ -39,7 +41,7 @@ def initial_packet(policy, pack_slots, data, ranking, atoms, cap, reference):
     while True:
         refs = set(eligible)
         groups = {frozenset(group).intersection(refs) for group in data["groups"]}
-        slots = pack_slots(eligible, {group for group in groups if len(group) >= 2})
+        slots = policy.pack_unseen(eligible, {group for group in groups if len(group) >= 2})
         if len(slots) < 15:
             raise InsufficientPositions(f"Only {len(slots)} positions remain")
         position = {ref: i for i, ref in enumerate(eligible)}
@@ -61,13 +63,13 @@ def initial_packet(policy, pack_slots, data, ranking, atoms, cap, reference):
             break
         eligible = [ref for ref in eligible if ref not in duplicates]
     prompt = prefix + evidence + suffix
-    request = policy.answer_body(prompt)
+    request = policy.reader_request({"request": cap["template"]}, evidence, reference)
     return dict(slots=slots, rank=ranking, key=policy.digest(request), request=request,
                 evidence_tokens=policy.tokens(evidence), prompt_tokens=policy.tokens(prompt),
                 sources=sorted({e for slot in slots for ref in slot for e in atoms[ref]["ids"]}))
 
 
-async def select_question(policy, pack_slots, combined, atoms, cap, ask):
+async def select_question(combined, atoms, cap, ask):
     """Apply the same two overflow triggers before review. ask returns validated Jev decisions."""
     async def rank(data, stage):
         answers = await ask(stage, data["body"])
@@ -96,7 +98,7 @@ async def select_question(policy, pack_slots, combined, atoms, cap, ask):
         route = "rank_input_overflow"
     else:
         try:
-            base = initial_packet(policy, pack_slots, data, ranking, reader_atoms, cap, reference)
+            base = initial_packet(data, ranking, reader_atoms, cap, reference)
         except ReaderBudgetExceeded:
             route = "initial_budget_overflow"
 
@@ -104,7 +106,7 @@ async def select_question(policy, pack_slots, combined, atoms, cap, ask):
         data = memory_candidates(combined)
         cap = dict(cap, cap=inf, prompt_tokens_cap=inf)
         ranking = await rank(data, "memory_rank")
-        base = initial_packet(policy, pack_slots, data, ranking, reader_atoms, cap, reference)
+        base = initial_packet(data, ranking, reader_atoms, cap, reference)
 
     policy.check_packet(base, data["groups"], reader_atoms, cap)
     review = policy.prepare_review(data, base, atoms)

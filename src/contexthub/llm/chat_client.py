@@ -39,6 +39,7 @@ class OpenAIChatClient(BaseChatClient):
         transport: httpx.AsyncBaseTransport | None = None,
         request_parameters: RequestParameters | None = None,
         enable_thinking: bool | None = None,
+        default_output_limit: int | None = None,
     ):
         self._request_parameters = request_parameters
         if request_parameters is not None:
@@ -52,6 +53,7 @@ class OpenAIChatClient(BaseChatClient):
         # byte-for-byte unchanged. Set by callers reproducing a published
         # protocol that pins it (e.g. MEME's judge: GPT-4o temperature 0).
         self._temperature = temperature
+        self._default_output_limit = default_output_limit
         self._enable_thinking = enable_thinking
         # Kept so a hung-connection retry can rebuild the client (see complete()).
         self._base_url = base_url.rstrip("/")
@@ -74,6 +76,8 @@ class OpenAIChatClient(BaseChatClient):
 
     async def complete(self, prompt: str, max_tokens: int | None = 2000, *,
                        call: RecordedCall | None = None) -> str:
+        if max_tokens is None:
+            max_tokens = self._default_output_limit
         self.last_raw_response = None
         self.last_response_conversion = None
         if call is not None:

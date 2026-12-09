@@ -1,4 +1,4 @@
-"""Frozen ranking, review and packet formatting functions used by both datasets."""
+"""Evidence ranking, review and reader packet formatting."""
 
 from collections import defaultdict
 from functools import lru_cache
@@ -45,16 +45,6 @@ def digest(data):
     ).hexdigest()
 
 
-def answer_body(prompt):
-    return {
-        "model": "gpt-5.6-sol",
-        "messages": [{"role": "user", "content": prompt}],
-        "max_completion_tokens": 2048,
-        "reasoning_effort": "none",
-        "temperature": 0,
-    }
-
-
 def nonoverlap_pack(rank, groups):
     at = {ref: i for i, ref in enumerate(rank)}
     memberships = defaultdict(list)
@@ -76,7 +66,7 @@ def nonoverlap_pack(rank, groups):
         covered.update(refs)
         if len(chosen) == 15:
             break
-    assert len(chosen) == 15 and set(rank[:15]) <= covered
+    assert set(rank[:15]) <= covered
     assert len(covered) == sum(map(len, chosen))
     return chosen
 

@@ -104,6 +104,8 @@ class MemoryPipeline:
                 binding_refs = await self.binder.bind(candidates_by_ref, context)
                 # P2 consumes changes, not just newly created fresh facts.
                 await self.maintain_conditions(transitions, protected, context, binding_refs)
+                if self.retriever.groups is not None:
+                    await self.retriever.groups.maintain(context)
                 refs = [split_ref(key) for key in accepted_refs]
                 await self.store.record(
                     context,

@@ -10,8 +10,11 @@ from contexthub.llm.chat_client import OpenAIChatClient
 from contexthub.llm.recorded_embedding import EmbeddingConfig, RecordedEmbeddingClient
 from contexthub.llm.request_parameters import RequestParameters
 from contexthub.llm.retry_policy import RetryPolicy
+from .confirmed_evidence.runtime import ConfirmedEvidenceContext
+from .context import ContextBuilder
 from .condition_binder import ConditionBinder
 from .engine import MemoryEngine
+from .groups import MemoryGroups
 from .extractor import Extractor
 from .split_extractor import SplitExtractor
 from .indexer import Indexer
@@ -36,9 +39,12 @@ def assemble_memory_engine(
     candidate_gate=None,
     intent_classifier=None,
     context_selector=None,
+    add_groups=False,
+    context_builder=ContextBuilder,
 ):
     indexer = Indexer(store, embedding, price=embedding_price)
-    retriever = Retriever(store, indexer, retrieval)
+    groups = MemoryGroups(store, chat, retry=retry, price=chat_price, config=retrieval) if add_groups else None
+    retriever = Retriever(store, indexer, retrieval, groups=groups)
     binder = (
         binder_factory(retriever)
         if binder_factory
@@ -62,7 +68,7 @@ def assemble_memory_engine(
             ),
             code_version=code_version,
         ),
-        context_selector=context_selector,
+        context_selector=context_selector, context_builder=context_builder,
     )
 
 
@@ -77,10 +83,10 @@ class MemoryConfig(BaseModel):
     embedding: EmbeddingConfig
     code_version: str = Field(min_length=1)
     initialize: bool = False
-    candidate_gate_backend: Literal["llm", "jev"] = "llm"
-    p1_backend: Literal["llm", "jev"] = "llm"
-    p2_direct_backend: Literal["llm", "jev"] = "llm"
-    answer_selection_backend: Literal["rrf", "jev"] = "rrf"
+    candidate_gate_backend: Literal["llm", "jev"] = "jev"
+    p1_backend: Literal["llm", "jev"] = "jev"
+    p2_direct_backend: Literal["llm", "jev"] = "jev"
+    answer_selection_backend: Literal["rrf", "jev", "confirmed_evidence"] = "confirmed_evidence"
     p1_jev_threshold: float = Field(default=0.5, ge=0, le=1, allow_inf_nan=False)
     jev_retry: RetryPolicy | None = None
 
@@ -101,7 +107,7 @@ class MemoryConfig(BaseModel):
 
     @property
     def uses_jev(self):
-        return "jev" in (
+        return self.answer_selection_backend == "confirmed_evidence" or "jev" in (
             self.candidate_gate_backend,
             self.p1_backend,
             self.p2_direct_backend,
@@ -114,13 +120,15 @@ async def create_memory_engine(
 ):
     stack = AsyncExitStack()
     try:
-        store = await MemoryStore.open(dsn, config.index, initialize=config.initialize)
+        confirmed = config.answer_selection_backend == "confirmed_evidence"
+        store = await MemoryStore.open(dsn, config.index, initialize=config.initialize, add_groups=confirmed)
         stack.push_async_callback(store.close)
         chat = OpenAIChatClient(
             chat_key,
             base_url=config.chat_base_url,
             model=config.chat_model,
-            temperature=None,
+            temperature=0,
+            default_output_limit=128000 if confirmed else None,
             request_parameters=config.request_parameters,
             transport=transport,
         )
@@ -141,6 +149,7 @@ async def create_memory_engine(
         from .jev_intent_classifier import JevIntentClassifier
         from .jev_candidate_gate import JevCandidateGate
         from .jev_context_selector import JevContextSelector
+        from .query_target import QueryTargetResolver
 
         engine = assemble_memory_engine(
             store,
@@ -149,6 +158,7 @@ async def create_memory_engine(
             retrieval=config.retrieval,
             retry=config.retry,
             code_version=config.code_version,
+            add_groups=confirmed, context_builder=ConfirmedEvidenceContext if confirmed else ContextBuilder,
             binder_factory=(
                 lambda retriever: JevConditionBinder(
                     store,
@@ -166,8 +176,11 @@ async def create_memory_engine(
             candidate_gate=JevCandidateGate(jev, retry=config.jev_retry)
             if config.candidate_gate_backend == "jev"
             else None,
-            context_selector=JevContextSelector(jev, retry=config.jev_retry)
-            if config.answer_selection_backend == "jev"
+            context_selector=JevContextSelector(
+                jev, retry=config.jev_retry,
+                target_resolver=QueryTargetResolver(chat, retry=config.retry) if confirmed else None,
+            )
+            if confirmed or config.answer_selection_backend == "jev"
             else None,
         )
         engine._resources = stack.pop_all()

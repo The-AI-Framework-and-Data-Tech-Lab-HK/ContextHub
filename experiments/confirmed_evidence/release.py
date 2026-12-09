@@ -5,7 +5,6 @@ import hashlib
 import json
 
 MEME_DATA_SHA256 = "a88d28374a002b3e5b1683fb7201d06a1ce739d2ebf94c971c37bb65cf6ebdd3"
-ENGINE_SHA256 = "c800010fa35094ce432f8e886d9b442079f272158d7a6f8a9772ae25f93afdd8"
 
 
 def tree_hash(root):
@@ -15,15 +14,6 @@ def tree_hash(root):
             digest.update(path.relative_to(root).as_posix().encode() + b"\0")
             digest.update(path.read_bytes() + b"\0")
     return digest.hexdigest()
-
-
-def check_engine():
-    import contexthub
-
-    if tree_hash(Path(contexthub.__file__).parent) != ENGINE_SHA256:
-        raise ValueError(
-            "Load the frozen ContextHub source for live writing and retrieval (see README)"
-        )
 
 
 def check_deriveval():

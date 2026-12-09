@@ -14,11 +14,11 @@
     "entity_k": 10,
     "topic_similarity_threshold": 0.8
   },
-  "chat_model": "gpt-4.1-mini",
+  "chat_model": "gpt-6-luna",
   "chat_base_url": "https://api.openai.com/v1",
   "request_parameters": {
-    "output_limit_field": "max_tokens",
-    "reasoning_effort": null,
+    "output_limit_field": "max_completion_tokens",
+    "reasoning_effort": "none",
     "response_format": null,
     "seed": {
       "support": "unknown",
@@ -85,9 +85,34 @@
       ]
     }
   },
-  "code_version": "memory-core-v1",
+  "code_version": "confirmed-evidence-2026-12-07",
   "initialize": true,
-  "candidate_gate_backend": "llm",
-  "p1_backend": "llm",
-  "p2_direct_backend": "llm"
+  "jev_retry": {
+    "schema_version": 1,
+    "max_attempts": 3,
+    "timeout_seconds": 60.0,
+    "timeout_increment_seconds": 0.0,
+    "backoff_seconds": [
+      10.0,
+      30.0
+    ],
+    "retry_status_codes": [
+      429,
+      500,
+      502,
+      503,
+      504,
+      529
+    ],
+    "retry_transport_errors": [
+      "ConnectError",
+      "ReadError",
+      "WriteError",
+      "RemoteProtocolError",
+      "ConnectTimeout",
+      "ReadTimeout",
+      "WriteTimeout",
+      "PoolTimeout"
+    ]
+  }
 }

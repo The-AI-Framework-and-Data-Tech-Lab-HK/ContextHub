@@ -14,7 +14,7 @@
     "entity_k": 10,
     "topic_similarity_threshold": 0.8
   },
-  "chat_model": "gpt-5.6-luna",
+  "chat_model": "gpt-6-luna",
   "chat_base_url": "https://api.openai.com/v1",
   "request_parameters": {
     "schema_version": 1,
@@ -96,13 +96,8 @@
       ]
     }
   },
-  "code_version": "1e04331b9e4a670465e62406cc7ea748ffa98bc1:857c356585dc370b38e5473b08ced50bea0d226b2d67f48590be141e0bacc532",
+  "code_version": "confirmed-evidence-2026-12-07",
   "initialize": true,
-  "add_groups": true,
-  "candidate_gate_backend": "jev",
-  "p1_backend": "jev",
-  "p2_direct_backend": "jev",
-  "answer_selection_backend": "jev",
   "p1_jev_threshold": 0.5,
   "jev_retry": {
     "schema_version": 1,
@@ -131,7 +126,5 @@
       "WriteTimeout",
       "PoolTimeout"
     ]
-  },
-  "resolve_query_target": true,
-  "verify_evidence_lookup": true
+  }
 }

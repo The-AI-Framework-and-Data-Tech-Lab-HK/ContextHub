@@ -6,9 +6,8 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from . import policy
 from .run_panel import run_panel
-from .selector import select_question
+from contexthub.memory.confirmed_evidence.selector import select_question
 from .transport import read
 
 EXAMPLE = Path(__file__).with_name("example")
@@ -66,7 +65,7 @@ class SharedPolicyTests(unittest.IsolatedAsyncioTestCase):
                     }
 
                 selected = await select_question(
-                    policy, policy.pack_unseen, inputs, atoms, cap, ask
+                    inputs, atoms, cap, ask
                 )
                 self.assertEqual(selected["route"], route)
                 self.assertEqual(calls, ["strict_rank", "memory_rank", "memory_review"])

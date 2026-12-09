@@ -3,7 +3,7 @@ ContextHub managed memory
 
 Purpose
 -------
-Applications and MEME both use contexthub.memory for fact/rule extraction, update
+Applications, MEME and MemDerive use contexthub.memory for fact/rule extraction, update
 and forgetting decisions, condition binding, invalidation, repair, retrieval, and
 context assembly. The benchmark adapter handles data conversion, official answer
 templates, scoring, and experiment reports. The core does not read task types,
@@ -14,13 +14,13 @@ experiments/meme32k/README.md and docs/memory-research/MEME-32K-RESULTS.md.
 
 Extraction and maintenance
 --------------------------
-The extractor depends on candidate_gate_backend. The default llm path uses the
+The extractor depends on candidate_gate_backend. The explicit llm path uses the
 joint Extractor: one session request returns an ordered items array containing
 rule, content and forget_request entries. It receives program-selected rule and
 forgetting candidates and validates their source message numbers. Code regions
 are excluded from rule hints; natural-language policies need not contain "if".
 
-The jev candidate gate selects SplitExtractor, as used by the retained k60 MEME
+The default jev candidate gate selects SplitExtractor, as used by the retained k60 MEME
 checkpoint. Jev screens rule and forgetting candidates first. Separate LLM
 branches confirm forgetting requests, extract facts and extract structured rules;
 empty candidate groups skip their respective branches. Fact extraction does not
@@ -93,27 +93,34 @@ retries are recorded through the core's shared call ledger.
 Calls can take a long time. The example explicitly sets client timeout=1800;
 configure proxy timeouts accordingly.
 
-Context requests contain namespace and query, with optional mode and max_chars:
-  auto: Route by question text, without reading benchmark labels.
-  answer: Current evidence, with facts and conditional rules rendered separately.
-  policy: Current evidence for policy or conditional questions.
-  history: Usable historical facts; deleted or explicitly invalidated statements
-           are excluded from evidence.
-The context field can be passed directly to the application's answering model.
-The items field includes memory version references, types, statuses, derivation
-bases, source_sessions, and source_messages as {session_seq, message_no} pairs.
-Derived memories follow their versioned premises recursively. These are
-model-attributed source coordinates; adapters map them to external event IDs.
-max_chars limits only the context string and preserves complete entries rather
-than cutting facts or rules. It excludes metadata such as items and is not a token
-budget. budget_exhausted indicates whether the budget excluded any material.
-Queries make embedding requests and, when answer_selection_backend=jev, a Jev
-selection request over the retrieved candidate union. Jev retains up to 15 items
-with usefulness >= 0.5. The retained k60 experiment uses text/vector limits of
-60 for answer/policy/history candidates; those limits are not the final item cap
-or a universal configuration default. Rules can carry affected-fact status so
-their text does not imply an obsolete consequence is a current fact. The core
-returns context; the application generates its final answer.
+A context request contains the namespace and query. Auto mode infers the retrieval
+purpose. Answer and policy modes use current memories and applicable rules.
+History mode admits usable historical versions. The December 7 default also
+ranks original messages from up to 15 sessions using BM25. Source messages
+attributed to a forgotten memory are excluded from raw-session retrieval.
+
+The core builds a reference token budget, ranks individual memories, related
+groups and uncovered source events, then reviews the selected evidence. A Jev
+input overflow or initial reader-budget overflow retries with written memories.
+A confirmed result contains 15 evidence positions (slots). Each can contain
+several complementary memories. Items carry the memory or raw event reference,
+source event IDs and original session/message coordinates. Rule text in the
+context includes the status of affected facts. Applications pass the context
+to their own answering model.
+
+The default preserves the 15-position rule even for small namespaces. An empty
+namespace returns empty. Fewer than 15 feasible positions returns
+insufficient_positions with no evidence. An explicit max_chars that is too
+small for the confirmed packet returns budget_exhausted and an empty context.
+
+Plain role/content messages work without extra metadata. The core assigns source
+IDs from their session and message positions. If your application already has
+event IDs, supply source_event on each message with id, session_id, time, source,
+speaker and text. Keep an event ID unique within a memory scope. The Python
+context method accepts reader_prompt, a function that wraps the complete evidence
+once, so token limits match your reader. The optional as_of argument filters the
+raw BM25 sessions by their timestamps. For an earlier question, ingest only up to
+its cutoff before calling context. as_of does not rewind written memories.
 
 Deployment
 ----------
@@ -123,6 +130,7 @@ file or the server process environment. Process values take precedence.
   MEMORY_CONFIG_PATH=/absolute/path/to/memory-config.json
   MEMORY_CHAT_API_KEY=...
   MEMORY_EMBEDDING_API_KEY=...
+  TYPESAFE_API_KEY=...
 
 Start with examples/memory-config.json, adjust model names, endpoints, and request
 parameters for your providers, and set a suitable response_archive_directory.
@@ -136,13 +144,12 @@ create the schema and pgvector extension. Set it to false after initialization i
 desired. Existing schemas are checked for matching embedding models, dimensions,
 prefixes, and full-text search configuration.
 
-The default flow uses an LLM with RRF context selection. To enable Jev paths,
-set candidate_gate_backend, p1_backend, p2_direct_backend and/or
-answer_selection_backend to jev, and provide jev_retry and TYPESAFE_API_KEY.
-p1_jev_threshold is configurable. Enabling the candidate gate also selects the
-split extractor; enabling only another Jev component does not.
-Applications and MEME share component implementations but can use different model
-parameters; sharing the core does not imply identical scores across configurations.
+The default answer_selection_backend is confirmed_evidence. It enables relationship
+groups during ingestion and uses Jev for the candidate gate, P1 and direct P2 by
+default. Configure jev_retry and TYPESAFE_API_KEY. The tokenizer uses o200k_base.
+Cache the vocabulary before running without internet access. The retained PR #55
+MEME experimental settings can be reproduced from Git revision 89f5f1714.
+See experiments/confirmed_evidence/README.md for the new benchmark workflow.
 
 Interface changes
 -----------------

@@ -35,7 +35,7 @@ class MemoryStore:
         self.lease_pool = lease_pool
 
     @classmethod
-    async def open(cls, dsn: str, config: IndexConfig, *, initialize=False, prompts=None):
+    async def open(cls, dsn: str, config: IndexConfig, *, initialize=False, prompts=None, add_groups=False):
         pool = await asyncpg.create_pool(
             dsn, min_size=1, max_size=10, init=init_pg_connection,
             server_settings={"search_path": "contexthub_memory,public"},
@@ -69,6 +69,8 @@ class MemoryStore:
                 saved = await conn.fetchval("SELECT config FROM memory_config WHERE singleton")
                 if saved != config.model_dump():
                     raise ValueError("database index configuration mismatch")
+                if (not exists or add_groups) and not await conn.fetchval("SELECT to_regclass('contexthub_memory.groups')"):
+                    await conn.execute(Path(__file__).with_name("groups.sql").read_text())
             leases = await asyncpg.create_pool(dsn, min_size=1, max_size=5)
             return cls(pool, config, prompts=prompts, lease_pool=leases)
         except BaseException:
@@ -162,7 +164,8 @@ class MemoryStore:
                 *trace.args,
                 session_seq,
                 timestamp,
-                numbered,
+                [row | ({"source_event": msg["source_event"]} if msg.get("source_event") else {})
+                 for row, msg in zip(numbered, messages, strict=True)],
             )
         return numbered
 

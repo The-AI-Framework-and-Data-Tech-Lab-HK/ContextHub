@@ -1,6 +1,8 @@
 # December 7 shared evidence pipeline
 
-This experiment runs the same memory writer, candidate retrieval and evidence selection policy on MEME-32k and MemDerive. The offline example reproduces a scored ShopOps reader request. The live drivers start with public events, preserve the memory visible at each question cutoff and produce packets for each benchmark's reader and scorer.
+ContextHub now runs the December 7 pipeline by default through `MemoryEngine.ingest()` and `MemoryEngine.context()`. The [core implementation](../../src/contexthub/memory/confirmed_evidence/) owns retrieval, grouping, ranking and review. This directory contains the benchmark adapters, historical receipts, reader and scoring commands. See the [application guide](../../docs/memory-core.txt) and the [two-question migration check](migration-check.md).
+
+For historical comparisons, PR #55 is the retained MEME baseline (merge `89f5f1714`). The experiment-only December 7 reference is commit `b106cebd4`. New benchmark runs record the pipeline identifier, Git revision, writer and reader in `run.json`.
 
 ## Replay one real question
 
@@ -9,7 +11,7 @@ From the repository root, use Python 3.12 or later. The installation and the fir
 ```sh
 python -m venv .venv
 . .venv/bin/activate
-python -m pip install -e . 'tiktoken==0.14.0'
+python -m pip install -e .
 export TIKTOKEN_CACHE_DIR="$VIRTUAL_ENV/tiktoken-cache"
 python -c 'import tiktoken; tiktoken.get_encoding("o200k_base")'
 
@@ -27,14 +29,10 @@ The example contains a subset of the **DeriveMem** authors' synthetic **ShopOps 
 
 For live runs, install PostgreSQL with pgvector and use a **fresh database and output directory per episode or world**. A MEME run processes its before phase completely, then continues writing the same memory to the after cutoff. MemDerive processes one end-of-world panel. A full run uses metered chat, embedding and Jev requests. The scoring command defaults to replaying saved answer and judge receipts, and accepts `--live` for missing responses.
 
-The historical engine was built on commit `1e04331b9e4a670465e62406cc7ea748ffa98bc1` with local changes. The [source patch](frozen-engine.patch) reproduces that version from Git history, including its prompts and SQL. Both datasets use the session-level BM25 implementation from the [DerivEval release](https://anonymous.4open.science/r/DerivEval-6799/). Set `DERIVEVAL_ROOT` to its unpacked directory. The following commands put the frozen ContextHub source in a temporary directory. The live runner verifies the entire engine source tree before opening the database. [Memory configuration](memory-config.json)
+Install the current checkout. Set `DERIVEVAL_ROOT` to the unpacked [DerivEval release](https://anonymous.4open.science/r/DerivEval-6799/) for dataset conversion and scoring. The application core has no DerivEval dependency. The driver uses the [benchmark configuration](memory-config.json).
 
 ```sh
-repo="$PWD"
-engine="$(mktemp -d)"
-git archive 1e04331b9e4a670465e62406cc7ea748ffa98bc1 src | tar -x -C "$engine"
-(cd "$engine" && patch -p1 < "$repo/experiments/confirmed_evidence/frozen-engine.patch")
-export PYTHONPATH="$engine/src:$DERIVEVAL_ROOT/src"
+export PYTHONPATH="$DERIVEVAL_ROOT/src"
 ```
 
 For MemDerive, set `DERIVEMEM_ROOT` to the matching [benchmark release](https://anonymous.4open.science/r/DeriveMem-67C6/). The runner verifies the evaluator source and the selected world's public input hashes. Gold data is opened during scoring. [Release and hashes](derivemem-release.json)
@@ -53,7 +51,7 @@ For MEME, obtain the pinned `meme_filler32k.json` and official `judge.py` follow
 ```sh
 data=outputs/meme-inputs/meme_filler32k.json
 python -m experiments.confirmed_evidence.run meme \
-  --case pl_001 --writer deepseek --data "$data" --output outputs/shared-pl001
+  --case pl_001 --writer luna --data "$data" --output outputs/shared-pl001
 python -m experiments.confirmed_evidence.evaluate \
   --run outputs/shared-pl001 --data "$data" \
   --official-judge outputs/MEME-public/code/eval/judge.py --live
@@ -64,9 +62,8 @@ python -m experiments.confirmed_evidence.evaluate \
 | Stage | Input and output |
 | --- | --- |
 | [Adapt and write](datasets.py) | Supply ordered sessions, stable source event IDs, writer messages, public questions, their cutoffs and a reader prompt. Keep each independent case in its own database. [Write driver](run.py) |
-| [Retrieve](retrieve.py) | Compute both question-specific reader token budgets from retrieved memory. Add uncovered raw events from the top 15 BM25 sessions. Save atoms, candidate requests and caps. The historical retrieval path includes a dated currency lookup and an indexed-owner lookup. |
-| [Select](selector.py) | Rank candidates, pack 15 distinct evidence positions, review missing rows, then build the reader prompt. Each applicable rule carries its affected-fact state through review and reading. Jev input overflow or initial packet budget overflow triggers memory-only reranking with the two caps lifted. Fewer than 15 feasible positions produces an explicit delivery failure. |
-| [Answer and score](evaluate.py) | Feed the selected request to the benchmark-specific reader. MEME sends its messages through the Luna Responses API and uses the official pre/post judge. MemDerive uses the packet's chat model and the official answer-and-witness scorer. Undelivered items stay in the denominator. |
+| [Retrieve and select](../../src/contexthub/memory/confirmed_evidence/runtime.py) | Call `engine.context(scope, question, reader_prompt=..., as_of=...)` on the memory at the question cutoff. The core computes the reference budget, adds uncovered events from up to 15 BM25 sessions, ranks and reviews 15 evidence positions, and returns the evidence and its sources. An overlong ranking input or initial packet takes the memory-only route. |
+| [Answer and score](evaluate.py) | Send the saved GPT-6 Luna Responses request with reasoning disabled. MEME uses its official pre/post judge. MemDerive uses its official answer-and-witness scorer. Undelivered items stay in the denominator. |
 
 For a document benchmark, preserve the document and passage identifiers needed for citations. The overflow route consumes written memories; a raw-passage-only collection can run out of eligible positions. Record each new run's source revision, corpus, writer and scoring configuration alongside its results.
 

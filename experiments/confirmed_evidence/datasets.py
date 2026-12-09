@@ -22,6 +22,17 @@ class Phase:
     reader_prompt: Callable[[dict, str], str]
 
 
+def attach_sources(messages, sessions, ledger):
+    for batch, session in zip(messages, sessions, strict=True):
+        for message, event in zip(batch, session.events, strict=True):
+            raw = ledger[event.id]
+            message["source_event"] = dict(
+                id=event.id, session_id=session.id, time=raw["time"],
+                speaker=event.speaker_id or event.role, source=raw["source"], text=raw["text"],
+            )
+    return messages
+
+
 def meme_phases(episode):
     def iso(value):
         return datetime.strptime(value, "%Y/%m/%d (%a) %H:%M").isoformat(timespec="minutes")
@@ -57,6 +68,7 @@ def meme_phases(episode):
         sessions.append(Session(id=sid, events=tuple(events), timestamp=time))
         messages.append(writer_messages)
         timestamps.append(timestamp)
+    attach_sources(messages, sessions, ledger)
     for phase in ("before", "after"):
         block = episode[phase + "_questions"]
         stop = block["position_after_session"] + 1
@@ -85,12 +97,14 @@ def memderive_phase(world_dir):
         [dict(role=e.role, content=e.content, timestamp=e.timestamp) for e in s.events]
         for s in sample.sessions
     ]
+    ledger = {e["event_id"]: e for e in chronicle}
+    attach_sources(messages, sample.sessions, ledger)
     return Phase(
         world,
         sample,
         messages,
         [s.events[0].timestamp for s in sample.sessions],
         rows("queries.jsonl"),
-        {e["event_id"]: e for e in chronicle},
+        ledger,
         lambda q, evidence: memory_prompt(q, [evidence], world),
     )

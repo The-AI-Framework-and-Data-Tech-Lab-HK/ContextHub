@@ -8,8 +8,8 @@ import os
 
 import httpx
 
-from .selector import InsufficientPositions, select_question
-from . import policy
+from contexthub.memory.confirmed_evidence.selector import InsufficientPositions, select_question
+from contexthub.memory.confirmed_evidence import policy
 from .transport import read, save, cached
 from contexthub.llm.jev_client import JevClient, JEV_ENDPOINT
 
@@ -68,7 +68,7 @@ async def run_panel(source, dest, *, live=False, memory_cache=None, verify=False
             async with limit:
                 try:
                     picked = await select_question(
-                        policy, policy.pack_unseen, combined, atoms, cap, ask
+                        combined, atoms, cap, ask
                     )
                 except InsufficientPositions as exc:
                     if verify:
