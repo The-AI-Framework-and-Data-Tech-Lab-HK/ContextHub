@@ -44,6 +44,7 @@ def client_for(env, engine, **scope):
     app = create_app()
     app.state.settings = Settings(_env_file=None, api_key="fixture")
     app.state.memory_engine = engine
+    app.state.candidate_search = engine.search_tool
     return ContextHubClient(
         "http://local",
         "fixture",
@@ -88,6 +89,12 @@ async def test_sdk_ingest_update_context_and_meme_share_selection(env):
         assert json.loads(result.context)["memories"] == [
             {"text": "Owner Li", "type": "fact"}
         ]
+        hits = await client.search("owner", source="memory", namespace=env.trace.namespace)
+        assert hits.results == []
+        assert [(hit.text, hit.version, hit.ref) for hit in hits.memory_results] == [
+            ("Owner Li", 2, receipt.memory_refs[0])
+        ]
+        assert hits.total == 1
         history = await client.memory.context(
             MemoryContextRequest(
                 namespace=env.trace.namespace, query="owner", mode="history"
@@ -204,6 +211,9 @@ async def test_incomplete_ingestion_not_readable_or_silently_skipped(env):
     ):
         with pytest.raises(ConflictError, match="memory_ingestion_incomplete"):
             await action
+    async with client_for(env, engine) as client:
+        with pytest.raises(ClientConflict, match="memory_ingestion_incomplete"):
+            await client.search("fact", source="memory", namespace=env.trace.namespace)
     # Process termination before session.failed is recorded is rejected too.
     other = env.trace.model_copy(update={"namespace": "crashed"})
     await env.store.save_session(other, 1, None, [])

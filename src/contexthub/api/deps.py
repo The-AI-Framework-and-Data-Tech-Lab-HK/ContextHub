@@ -15,6 +15,7 @@ from contexthub.services.indexer_service import IndexerService
 from contexthub.services.lifecycle_service import LifecycleService
 from contexthub.services.lifecycle_scheduler import LifecycleScheduler
 from contexthub.services.memory_service import MemoryService
+from contexthub.retrieval.candidates import CandidateSearch
 from contexthub.services.retrieval_service import RetrievalService
 from contexthub.services.skill_service import SkillService
 from contexthub.services.masking_service import MaskingService
@@ -64,6 +65,10 @@ def get_memory_service(request: Request) -> MemoryService:
 
 def get_skill_service(request: Request) -> SkillService:
     return request.app.state.skill_service
+
+
+def get_candidate_search(request: Request) -> CandidateSearch:
+    return request.app.state.candidate_search
 
 
 def get_retrieval_service(request: Request) -> RetrievalService:

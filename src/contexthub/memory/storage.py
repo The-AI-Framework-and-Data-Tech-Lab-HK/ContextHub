@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import asyncpg
 
+from contexthub.errors import ConflictError
 from contexthub.db.codecs import init_pg_connection
 from .contracts import RuleParts, parts_from_existing_text, ref_of
 from .schemas import IndexConfig, MemoryScope, normalize_entities, normalize_topics
@@ -83,6 +84,26 @@ class MemoryStore:
         if self.lease_pool is not None:
             await self.lease_pool.close()
         await self.pool.close()
+
+    async def require_complete(self, scope, sequence):
+        if not sequence:
+            return
+        # Also detects process termination, where no failure event was written.
+        async with self.pool.acquire() as conn:
+            complete = await conn.fetchval(
+                f"SELECT 1 FROM memory_steps WHERE {SCOPE} AND session_seq=$4 AND stage='session.complete'",
+                *scope.args,
+                sequence,
+            )
+        if not complete:
+            raise ConflictError("memory_ingestion_incomplete")
+
+    @asynccontextmanager
+    async def read_session(self, scope):
+        async with self.lease(scope):
+            sequence = await self.latest_session(scope)
+            await self.require_complete(scope, sequence)
+            yield sequence
 
     @asynccontextmanager
     async def lease(self, scope):

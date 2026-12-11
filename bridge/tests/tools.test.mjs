@@ -32,7 +32,7 @@ test("OpenClaw registers only prefixed tools and forwards renamed calls to the s
   for (const [name, args] of [
     ["contexthub_ls", { path: "ctx://team/engineering" }],
     ["contexthub_read", { uri: "ctx://team/engineering/resources/orders", version: 2 }],
-    ["contexthub_search", { query: "orders", top_k: 3 }],
+    ["contexthub_search", { query: "orders", source: "both", namespace: "work", top_k: 3 }],
     ["contexthub_stat", { uri: "ctx://team/engineering/resources/orders" }],
   ]) {
     const tool = tools.find((tool) => tool.name === name);

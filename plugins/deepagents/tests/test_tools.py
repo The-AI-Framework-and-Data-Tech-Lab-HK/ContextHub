@@ -425,3 +425,18 @@ async def test_search_forwards_original_fusion(tools, respx_mock, fusion):
         "results": [], "total": 0, "retrieval_id": "fusion-choice"})
     await tools["contexthub_search"].ainvoke({"query": "evidence", "original_fusion": fusion})
     assert json.loads(route.calls.last.request.content)["original_fusion"] == fusion
+
+@pytest.mark.asyncio
+async def test_search_managed_memory_uses_the_same_tool(tools, respx_mock):
+    route = respx_mock.post("https://hub.test/api/v1/search").respond(200, json={
+        "retrieval_id": "r", "results": [], "total": 1,
+        "memory_results": [{"namespace": "work", "ref": "a:2", "version": 2,
+                            "text": "Submit Friday", "type": "fact", "score": 0.9,
+                            "created_in_session": 2, "basis_refs": []}],
+    })
+    result = await tools["contexthub_search"].ainvoke(
+        {"query": "deadline", "source": "memory", "namespace": "work"}
+    )
+    assert json.loads(route.calls.last.request.content)["source"] == "memory"
+    assert result["memory_results"][0]["ref"] == "a:2"
+    assert result["results"] == []

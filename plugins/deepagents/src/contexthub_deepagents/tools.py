@@ -82,6 +82,8 @@ def create_contexthub_tools(client: ContextHubClient) -> list[StructuredTool]:
     @_context_tool
     async def contexthub_search(
         query: str,
+        source: Literal["contexts", "documents", "memory", "both"] = "contexts",
+        namespace: str | None = None,
         scope: list[Scope] | None = None,
         context_type: list[ContextType] | None = None,
         top_k: Annotated[int, Field(ge=1, le=100)] = 5,
@@ -91,6 +93,8 @@ def create_contexthub_tools(client: ContextHubClient) -> list[StructuredTool]:
     ) -> dict[str, Any]:
         """Search visible ContextHub contexts; returns sources and a retrieval_id.
 
+        Select memory with its namespace for managed memories, documents for resources,
+        or both with a namespace for separately ranked lists (top_k per source).
         Filter context_type to memory, resource, table_schema, or skill as needed.
         top_k limits returned evidence hits, not distinct documents. Different
         source ranges can share a URI/version/section_id; snippet_offset locates
@@ -107,7 +111,7 @@ def create_contexthub_tools(client: ContextHubClient) -> list[StructuredTool]:
         """
         result = await client.search(
             query,
-            scope=scope,
+            source=source, namespace=namespace, scope=scope,
             context_type=context_type,
             top_k=top_k,
             level=level,

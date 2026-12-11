@@ -4,6 +4,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 import re
 
+from contexthub.models.search import MemorySearchHit
+from contexthub.retrieval.candidates import CandidateSearch, MemoryQuery
+from .calls import CallContext
 from .contracts import ref_of
 from .direct_candidates import DIRECT_CANDIDATE_POLICY, GENERIC_LEXEMES, select_candidates
 from .schemas import normalize_entities, normalize_topics
@@ -176,9 +179,11 @@ def fuse(text_rows, vector_rows, entity_rows, purpose, config, *, candidate_unio
 
 
 class Retriever:
-    def __init__(self, store, indexer, config, *, groups=None):
+    def __init__(self, store, indexer, config, *, groups=None, platform=None, repo=None, code_version=None):
         self.store, self.indexer, self.config = store, indexer, config
+        self.code_version = code_version
         self.groups = groups
+        self.search_tool = CandidateSearch(memory=self, platform=platform, repo=repo)
 
     async def topic_rows(self, conn, cte, table, args, topics):
         """Best label pair per eligible version, before any top-k truncation."""
@@ -467,6 +472,10 @@ class Retriever:
 
     async def lookup_facts(self, entity, relation, context, *, purpose, limit):
         """Rank facts about the grounded entity under the original query's visibility rules."""
+        request = MemoryQuery(relation, purpose, context.session_seq, grounded_entity=entity, limit=limit)
+        return await self.search_tool.search(request, context)
+
+    async def _grounded_facts(self, entity, relation, context, purpose, limit):
         vector = await self.indexer.query_vector(relation, context)
         async with self.store.pool.acquire() as conn:
             rows = await conn.fetch(
@@ -478,37 +487,50 @@ class Retriever:
             )
         return [SearchHit(dict(row), 0.0, ("entity_lookup",)) for row in rows]
 
-    async def search(
-        self,
-        query,
-        context,
-        *,
-        through_session,
-        purpose,
-        entities=(),
-        exclude_session=False,
-        memory_type=None,
-        accepted_only=False,
-        exclude_id=None,
-        limit=None,
-        exclude_refs=(),
-        query_vector=None,
-        topics=(),
-        candidate_union=False,
-    ):
+    async def search(self, query, context, *, through_session, purpose, **options):
+        request = MemoryQuery(query, purpose, through_session, **options)
+        return await self.search_tool.search(request, context)
+
+    async def search_current(self, scope, text, top_k):
+        """Read fresh, accepted memory versions for the public search tool."""
+        async with self.store.read_session(scope) as sequence:
+            if not sequence:
+                return []
+            context = CallContext(self.store, scope, sequence, self.code_version)
+            hits = await self.retrieve(MemoryQuery(text, "answer", sequence, candidate_union=True), context)
+            results = []
+            for hit in hits[:top_k]:
+                row = hit.memory
+                results.append(MemorySearchHit(
+                    namespace=scope.namespace, ref=ref_of(row), version=row["version"],
+                    text=row["text"], type=row["type"], score=hit.score,
+                    created_in_session=row["created_in_session"], basis_refs=row["basis_refs"],
+                ))
+            return results
+
+    async def retrieve(self, request, context):
+        """Run a memory query inside the caller's existing session boundary."""
+        if request.grounded_entity is not None:
+            return await self._grounded_facts(request.grounded_entity, request.text, context,
+                                              request.purpose, request.limit)
+        query, purpose = request.text, request.purpose
+        through_session = request.through_session
+        candidate_union = request.candidate_union
+        entities = request.entities
         if candidate_union and purpose not in ("answer", "policy", "history"):
             raise ValueError("candidate union is only for answering")
         cte = allowed_cte(purpose, history_candidates=purpose in ("p1", "p2_match"))
         if through_session < 1 or through_session > context.session_seq:
             raise ValueError("invalid retrieval session cutoff")
-        topics = normalize_topics(list(topics))
+        topics = normalize_topics(list(request.topics))
         await self.indexer.index_topics(topics, context)
-        vector = query_vector if query_vector is not None else await self.indexer.query_vector(query, context)
+        vector = request.query_vector if request.query_vector is not None else await self.indexer.query_vector(query, context)
         args = (*context.trace.args, through_session)
         config = self.config
         if candidate_union:
             config = config.model_copy(update={"text_k": 60, "vector_k": 60})
-        if limit is not None:
+        if request.limit is not None:
+            limit = request.limit
             if limit < 1:
                 raise ValueError("positive retrieval limit required")
             config = config.model_copy(update={
@@ -517,22 +539,22 @@ class Retriever:
                 "hybrid_limit": limit,
                 "entity_k": 0,
             })
-        if purpose in ("p1", "p2_match") and exclude_session:
+        if purpose in ("p1", "p2_match") and request.exclude_session:
             cte += ", old_allowed AS MATERIALIZED (SELECT * FROM allowed WHERE created_in_session < $4)"
             table = "old_allowed"
         else:
             table = "allowed"
         filters = []
-        if memory_type is not None:
-            if memory_type not in ("fact", "rule"):
+        if request.memory_type is not None:
+            if request.memory_type not in ("fact", "rule"):
                 raise ValueError("invalid candidate type")
-            filters.append("type='" + memory_type + "'")
-        if accepted_only:
+            filters.append("type='" + request.memory_type + "'")
+        if request.accepted_only:
             filters.append("accepted")
-        if exclude_id is not None:
+        if request.exclude_id is not None:
             from uuid import UUID
 
-            filters.append("memory_id <> '" + str(UUID(str(exclude_id))) + "'::uuid")
+            filters.append("memory_id <> '" + str(UUID(str(request.exclude_id))) + "'::uuid")
         if filters:
             cte += (
                 ", filtered AS MATERIALIZED (SELECT * FROM "
@@ -542,14 +564,14 @@ class Retriever:
                 + ")"
             )
             table = "filtered"
-        if exclude_refs:
+        if request.exclude_refs:
             from uuid import UUID
             from .contracts import split_ref
 
             # References come from stored rows; parse before building SQL literals.
             excluded = [
                 "'" + str(UUID(str(memory_id))) + ":" + str(int(version)) + "'"
-                for memory_id, version in map(split_ref, exclude_refs)
+                for memory_id, version in map(split_ref, request.exclude_refs)
             ]
             cte += (
                 f", remaining AS MATERIALIZED (SELECT * FROM {table} WHERE "

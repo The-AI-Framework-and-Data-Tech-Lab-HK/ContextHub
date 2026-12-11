@@ -42,6 +42,7 @@ from contexthub.services.indexer_service import IndexerService
 from contexthub.services.lifecycle_scheduler import LifecycleScheduler
 from contexthub.services.lifecycle_service import LifecycleService
 from contexthub.services.memory_service import MemoryService
+from contexthub.retrieval.candidates import CandidateSearch
 from contexthub.services.retrieval_service import RetrievalService
 from contexthub.services.skill_service import SkillService
 from contexthub.services.document_ingester import LongDocumentIngester
@@ -136,16 +137,6 @@ async def lifespan(app: FastAPI):
 
         # Inject indexer into ContextService for embedding consistency
         context_service = ContextService(context_store, acl_service, indexer_service, audit=audit_service)
-        memory_engine = None
-        if memory_config is not None:
-            memory_engine = await create_memory_engine(
-                settings.asyncpg_database_url, memory_config,
-                chat_key=settings.memory_chat_api_key, embedding_key=settings.memory_embedding_api_key,
-                jev_key=settings.typesafe_api_key,
-                transport=dependencies.memory_transport,
-            )
-            stack.push_async_callback(memory_engine.close)
-        app.state.memory_engine = memory_engine
         memory_service = MemoryService(indexer_service, acl_service, masking_service,
                                        audit=audit_service)
         skill_service = SkillService(indexer_service, acl_service, masking_service, audit=audit_service)
@@ -166,6 +157,20 @@ async def lifespan(app: FastAPI):
             audit_service=audit_service,
             long_doc_coordinator=long_doc_coordinator,
             over_retrieve_factor=settings.search_over_retrieve_factor,
+        )
+        memory_engine = None
+        if memory_config is not None:
+            memory_engine = await create_memory_engine(
+                settings.asyncpg_database_url, memory_config,
+                chat_key=settings.memory_chat_api_key, embedding_key=settings.memory_embedding_api_key,
+                jev_key=settings.typesafe_api_key,
+                transport=dependencies.memory_transport, platform=retrieval_service, repo=repo,
+            )
+            stack.push_async_callback(memory_engine.close)
+        app.state.memory_engine = memory_engine
+        app.state.candidate_search = (
+            memory_engine.search_tool if memory_engine is not None
+            else CandidateSearch(platform=retrieval_service, repo=repo)
         )
         document_ingester = LongDocumentIngester(
             chat_client=chat_client,

@@ -161,12 +161,29 @@ they are not dependencies of this core. Shared S2 execution records, retry and
 validation contracts remain in use. Managed memory initializes its own schema.
 The current Alembic revision 012 allows up to five attempts in the public execution ledger.
 
-client.memory.add/list/promote still store, list, and share manually supplied
-content using the existing permissions flow. Memories managed through ingest live
-in the core's versioned tables and should be read through context. They are not
-copied into ctx:// documents or integrated with existing team sharing, unified
-search/assemble, or lifecycle deletion. These are the current interface boundaries;
-memory.list does not enumerate all managed memories.
+client.memory.add/list/promote manage platform context records with the existing
+permissions flow. Managed memories written by ingest live in versioned tables.
+Use client.search(query, source="memory", namespace="...") for current candidates
+or client.memory.context(...) for the evidence packet used to answer a question.
+Search derives the tenant and owner from the caller. It holds the same namespace
+lease and reads the latest completed session. Memory-only searches never open a
+document transaction, even for an empty namespace or a miss.
+
+The default search source, "contexts", covers the existing platform context
+types. "documents" restricts that search to resources. "both" with a memory
+namespace returns independently ordered platform document hits in results and
+managed memory hits in memory_results. top_k applies to each list. A managed hit
+identifies the exact memory version within its namespace. Platform retrieval
+feedback applies to platform hits only. Document filters and
+stale notices apply to the platform list. Team sharing, platform lifecycle
+deletion and memory.list continue to operate on platform records.
+
+Both benchmarks call engine.context for answer-ready evidence. Inside that call,
+engine.search_tool routes candidate requests to the memory retriever for the
+active session. The tool also routes candidate lookups during memory maintenance.
+Benchmarks can construct this engine without a platform repository or document
+retriever. The document backend keeps its existing passage ranking and read
+permissions. Selecting both sources does not compare their scores.
 
 Failure boundaries
 ------------------

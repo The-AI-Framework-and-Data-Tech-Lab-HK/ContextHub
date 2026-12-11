@@ -1,12 +1,10 @@
-"""Search API router."""
-
+"""Search visible platform contexts and/or the caller's managed memory."""
 from fastapi import APIRouter, Depends
 
-from contexthub.api.deps import get_db, get_request_context, get_retrieval_service
-from contexthub.db.repository import ScopedRepo
+from contexthub.api.deps import get_candidate_search, get_request_context
+from contexthub.retrieval.candidates import CandidateSearch
 from contexthub.models.request import RequestContext
 from contexthub.models.search import SearchRequest, SearchResponse
-from contexthub.services.retrieval_service import RetrievalService
 
 router = APIRouter(prefix="/api/v1", tags=["search"])
 
@@ -14,8 +12,7 @@ router = APIRouter(prefix="/api/v1", tags=["search"])
 @router.post("/search")
 async def search(
     body: SearchRequest,
+    service: CandidateSearch = Depends(get_candidate_search),
     ctx: RequestContext = Depends(get_request_context),
-    db: ScopedRepo = Depends(get_db),
-    svc: RetrievalService = Depends(get_retrieval_service),
 ) -> SearchResponse:
-    return await svc.search(db, body, ctx)
+    return await service.search(body, ctx)

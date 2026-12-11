@@ -12,7 +12,7 @@ from contexthub.api.deps import (
     get_lifecycle_service,
     get_masking_service,
     get_request_context,
-    get_retrieval_service,
+    get_candidate_search,
     get_skill_service,
 )
 from contexthub.db.repository import ScopedRepo
@@ -29,7 +29,7 @@ from contexthub.services.acl_service import ACLService
 from contexthub.services.audit_service import AuditService
 from contexthub.services.lifecycle_service import LifecycleService
 from contexthub.services.masking_service import MaskingService
-from contexthub.services.retrieval_service import RetrievalService
+from contexthub.retrieval.candidates import CandidateSearch
 from contexthub.services.skill_service import SkillService
 from contexthub.store.context_store import ContextStore
 
@@ -137,8 +137,7 @@ async def tool_read(
 async def tool_grep(
     body: ToolGrepRequest,
     ctx: RequestContext = Depends(get_request_context),
-    db: ScopedRepo = Depends(get_db),
-    svc: RetrievalService = Depends(get_retrieval_service),
+    svc: CandidateSearch = Depends(get_candidate_search),
 ):
     request = SearchRequest(
         query=body.query,
@@ -146,7 +145,7 @@ async def tool_grep(
         context_type=body.context_type,
         top_k=body.top_k,
     )
-    return await svc.search(db, request, ctx)
+    return await svc.search(request, ctx)
 
 
 @router.post("/tools/stat")

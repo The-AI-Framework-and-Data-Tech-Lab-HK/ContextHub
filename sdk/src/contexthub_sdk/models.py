@@ -172,7 +172,19 @@ class StaleNotice(BaseModel):
     source_content: str | None = None
 
 
+class MemorySearchHit(BaseModel):
+    namespace: str
+    ref: str
+    version: int
+    text: str
+    type: Literal["fact", "rule"]
+    score: float
+    created_in_session: int
+    basis_refs: list[str]
+
+
 class SearchResponse(BaseModel):
+    memory_results: list[MemorySearchHit] = Field(default_factory=list)
     results: list[SearchResult]
     total: int
     retrieval_id: str = Field(min_length=1)

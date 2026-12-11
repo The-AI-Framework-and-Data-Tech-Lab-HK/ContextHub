@@ -1024,50 +1024,51 @@ async def test_retrieval_service_applies_quality_and_stale_to_long_doc_results(m
 
 
 @pytest.mark.asyncio
-async def test_integration_long_doc_search_smoke(acme_session, services, query_agent_ctx, tmp_path: Path):
+async def test_integration_long_doc_search_smoke(repo, clean_db, services, query_agent_ctx, tmp_path: Path):
     source = tmp_path / "search-smoke.md"
     source.write_text(
         "# Postgres Handbook\n\n## WAL Lag\nTree path returns a focused snippet for WAL lag incidents.\n",
         encoding="utf-8",
     )
-    await acme_session.execute(
-        """
-        INSERT INTO team_memberships (agent_id, team_id, role, access)
-        VALUES ($1, $2::uuid, 'member', 'read_write')
-        ON CONFLICT (agent_id, team_id)
-        DO UPDATE SET access = 'read_write'
-        """,
-        query_agent_ctx.agent_id,
-        "00000000-0000-0000-0000-000000000001",
-    )
-
-    ingester = LongDocumentIngester(
-        chat_client=ScriptedChatClient(
-            response="""
-            {
-              "sections": [
-                {"title":"Postgres Handbook","start_line":1,"start_text":"# Postgres Handbook","level":1,"summary":"whole"},
-                {"title":"WAL Lag","start_line":3,"start_text":"## WAL Lag","level":2,"summary":"wal lag incidents"}
-              ]
-            }
+    async with repo.session(query_agent_ctx.account_id) as db:
+        await db.execute(
             """
-        ),
-        embedding_client=NoOpEmbeddingClient(),
-        acl=services.acl,
-        audit=services.audit,
-        doc_store_root=str(tmp_path / "docs"),
-    )
-    ingest_response = await ingester.ingest(
-        acme_session,
-        "ctx://resources/manuals/search-smoke",
-        str(source),
-        query_agent_ctx,
-        tags=["integration"],
-    )
-    row = await acme_session.fetchrow(
-        "SELECT l0_content FROM contexts WHERE uri = $1",
-        ingest_response.uri,
-    )
+            INSERT INTO team_memberships (agent_id, team_id, role, access)
+            VALUES ($1, $2::uuid, 'member', 'read_write')
+            ON CONFLICT (agent_id, team_id)
+            DO UPDATE SET access = 'read_write'
+            """,
+            query_agent_ctx.agent_id,
+            "00000000-0000-0000-0000-000000000001",
+        )
+
+        ingester = LongDocumentIngester(
+            chat_client=ScriptedChatClient(
+                response="""
+                {
+                  "sections": [
+                    {"title":"Postgres Handbook","start_line":1,"start_text":"# Postgres Handbook","level":1,"summary":"whole"},
+                    {"title":"WAL Lag","start_line":3,"start_text":"## WAL Lag","level":2,"summary":"wal lag incidents"}
+                  ]
+                }
+                """
+            ),
+            embedding_client=NoOpEmbeddingClient(),
+            acl=services.acl,
+            audit=services.audit,
+            doc_store_root=str(tmp_path / "docs"),
+        )
+        ingest_response = await ingester.ingest(
+            db,
+            "ctx://resources/manuals/search-smoke",
+            str(source),
+            query_agent_ctx,
+            tags=["integration"],
+        )
+        row = await db.fetchrow(
+            "SELECT l0_content FROM contexts WHERE uri = $1",
+            ingest_response.uri,
+        )
     coordinator = LongDocRetrievalCoordinator()
     coordinator.register_strategy("tree", TreeRetriever(ScriptedChatClient(exc=RuntimeError("fallback"))))
     retrieval_service = RetrievalService(
@@ -1079,12 +1080,18 @@ async def test_integration_long_doc_search_smoke(acme_session, services, query_a
         long_doc_coordinator=coordinator,
     )
 
-    response = await retrieval_service.search(
-        acme_session,
-        SearchRequest(query=" ".join((row["l0_content"] or "WAL lag").split()[:4]), top_k=5),
-        query_agent_ctx,
-    )
+    from contexthub.retrieval.candidates import CandidateSearch
+    from contexthub.models.context import ContextType
 
+    tool = CandidateSearch(platform=retrieval_service, repo=repo)
+    query = " ".join((row["l0_content"] or "WAL lag").split()[:4])
+    async with repo.session(query_agent_ctx.account_id) as db:
+        previous = await retrieval_service.search(
+            db, SearchRequest(query=query, top_k=5, context_type=[ContextType.RESOURCE]), query_agent_ctx,
+        )
+    response = await tool.search(SearchRequest(query=query, source="documents", top_k=5), query_agent_ctx)
+    assert response.results == previous.results
+    assert not response.memory_results
     assert any(result.snippet for result in response.results)
     assert any(result.retrieval_strategy == "tree" for result in response.results)
 
