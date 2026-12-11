@@ -62,6 +62,11 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "query": {"type": "string", "description": "Search query."},
+                "source": {
+                    "type": "string", "enum": ["contexts", "documents", "memory", "both"],
+                    "description": "Use memory or both with a namespace. top_k applies to each source.",
+                },
+                "namespace": {"type": "string", "description": "Managed memory namespace."},
                 "scope": {
                     "type": "array",
                     "items": {
@@ -212,6 +217,9 @@ async def dispatch(client: ContextHubClient, tool_name: str, args: dict[str, Any
 
         if tool_name == "contexthub_search":
             kwargs = {"query": args["query"], "top_k": args.get("top_k", 5)}
+            for key in ("source", "namespace"):
+                if key in args:
+                    kwargs[key] = args[key]
             if "scope" in args:
                 kwargs["scope"] = [Scope(s) for s in args["scope"]]
             if "context_type" in args:

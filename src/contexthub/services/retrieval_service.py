@@ -1,4 +1,4 @@
-"""RetrievalService: the single search owner for ContextHub."""
+"""Search and rank visible platform contexts, including document passages."""
 
 from __future__ import annotations
 

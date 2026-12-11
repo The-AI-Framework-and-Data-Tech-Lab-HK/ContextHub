@@ -593,6 +593,8 @@ class ContextHubClient:
         self,
         query: str,
         *,
+        source: Literal["contexts", "documents", "memory", "both"] = "contexts",
+        namespace: str | None = None,
         scope: list[Scope] | None = None,
         context_type: list[ContextType] | None = None,
         top_k: int = 10,
@@ -609,6 +611,10 @@ class ContextHubClient:
             "include_stale_notices": include_stale_notices,
             "original_fusion": original_fusion,
         }
+        if source != "contexts":
+            body["source"] = source
+        if namespace is not None:
+            body["namespace"] = namespace
         if scope is not None:
             body["scope"] = [s.value for s in scope]
         if context_type is not None:

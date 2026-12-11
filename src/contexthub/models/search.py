@@ -2,13 +2,15 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from contexthub.models.context import ContextLevel, ContextType, Scope
 
 
 class SearchRequest(BaseModel):
     query: str
+    source: Literal["contexts", "documents", "memory", "both"] = "contexts"
+    namespace: str | None = Field(default=None, min_length=1, max_length=200)
     scope: list[Scope] | None = None
     context_type: list[ContextType] | None = None
     top_k: int = Field(default=10, ge=1, le=100)
@@ -23,6 +25,16 @@ class SearchRequest(BaseModel):
     # caller can say "this is no longer reliable" instead of showing a hole.
     # Has no effect when ``include_stale`` is set (then nothing is withheld).
     include_stale_notices: bool = False
+
+    @model_validator(mode="after")
+    def validate_source(self):
+        if (self.source in ("memory", "both")) != (self.namespace is not None):
+            raise ValueError("Supply namespace exactly when searching managed memory")
+        if self.source == "memory" and (self.scope or self.context_type or self.include_stale or self.include_stale_notices):
+            raise ValueError("Platform filters apply only to platform results")
+        if self.source in ("documents", "both") and self.context_type not in (None, [ContextType.RESOURCE]):
+            raise ValueError("Document search requires resource context type")
+        return self
 
 
 class SearchResult(BaseModel):
@@ -67,7 +79,19 @@ class StaleNotice(BaseModel):
     source_content: str | None = None
 
 
+class MemorySearchHit(BaseModel):
+    namespace: str
+    ref: str
+    version: int
+    text: str
+    type: Literal["fact", "rule"]
+    score: float
+    created_in_session: int
+    basis_refs: list[str]
+
+
 class SearchResponse(BaseModel):
+    memory_results: list[MemorySearchHit] = Field(default_factory=list)
     results: list[SearchResult]
     total: int
     retrieval_id: str = Field(min_length=1)

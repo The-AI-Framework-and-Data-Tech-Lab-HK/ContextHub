@@ -127,7 +127,7 @@ async def run_phases(args, dsn, scope, phases):
                     timeout_seconds=1800,
                 )
             latest = stop
-            await writer._require_complete(scope, stop)
+            await writer.store.require_complete(scope, stop)
             reader = await engine_for(dsn, "luna", dest / "retrieval")
             try:
                 manifest = []

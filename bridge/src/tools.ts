@@ -64,7 +64,9 @@ export function createContextHubTools(bridge: ContextHubBridge) {
       type: "object",
       properties: {
         query: { type: "string", description: "Search query" },
-        top_k: { type: "integer", description: "Max results to return", default: 5 },
+        source: { type: "string", enum: ["contexts", "documents", "memory", "both"], description: "Choose platform contexts, documents, managed memory, or both documents and memory" },
+        namespace: { type: "string", description: "Required for managed memory or both sources" },
+        top_k: { type: "integer", description: "Max results per selected source", default: 5 },
       },
       required: ["query"],
     }),

@@ -39,12 +39,15 @@ def assemble_memory_engine(
     candidate_gate=None,
     intent_classifier=None,
     context_selector=None,
+    platform=None,
+    repo=None,
     add_groups=False,
     context_builder=ContextBuilder,
 ):
     indexer = Indexer(store, embedding, price=embedding_price)
     groups = MemoryGroups(store, chat, retry=retry, price=chat_price, config=retrieval) if add_groups else None
-    retriever = Retriever(store, indexer, retrieval, groups=groups)
+    retriever = Retriever(store, indexer, retrieval, groups=groups, platform=platform, repo=repo,
+                          code_version=code_version)
     binder = (
         binder_factory(retriever)
         if binder_factory
@@ -116,7 +119,7 @@ class MemoryConfig(BaseModel):
 
 
 async def create_memory_engine(
-    dsn, config, *, chat_key, embedding_key, jev_key=None, transport=None
+    dsn, config, *, chat_key, embedding_key, jev_key=None, transport=None, platform=None, repo=None
 ):
     stack = AsyncExitStack()
     try:
@@ -155,7 +158,7 @@ async def create_memory_engine(
             store,
             chat,
             embedding,
-            retrieval=config.retrieval,
+            retrieval=config.retrieval, platform=platform, repo=repo,
             retry=config.retry,
             code_version=config.code_version,
             add_groups=confirmed, context_builder=ConfirmedEvidenceContext if confirmed else ContextBuilder,
