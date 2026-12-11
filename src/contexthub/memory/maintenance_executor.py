@@ -329,7 +329,8 @@ class MaintenanceExecutor:
     async def forget_scope(self, focus, primary, context, *, query_vector=None):
         session = await self.store.get_session(context.trace, focus["created_in_session"])
         by_number = {message["message_no"]: message for message in session["messages"]}
-        source_messages = [by_number[number] for number in focus["source_message_nos"]]
+        source_messages = [{k: v for k, v in by_number[n].items() if k != "source_event"}
+                           for n in focus["source_message_nos"]]
         candidates = await self.retriever.forget_candidates(
             focus, context, primary, query_vector=query_vector, source_messages=source_messages,
         )
@@ -753,7 +754,17 @@ class MaintenanceExecutor:
                 evidence = set(trigger.evidence_refs)
                 allowed = set(check["change_ids"]) | {s["ref"] for s in check["sources"] if s["ref"]}
                 if len(evidence) != len(trigger.evidence_refs) or not evidence <= allowed:
-                    raise ValueError("Cite distinct condition facts or factual changes from the selected rule")
+                    allowed_by_rule = {
+                        c["rule"]["ref"]: sorted(set(c["change_ids"]) | {
+                            source["ref"] for source in c["sources"] if source["ref"]
+                        }) for c in checks
+                    }
+                    raise ValueError(
+                        f"Invalid evidence_refs {trigger.evidence_refs!r} for rule {trigger.rule_ref}, "
+                        f"target {trigger.fact_ref}. Cite distinct IDs from that rule's own check. "
+                        f"Allowed evidence IDs by rule: {json.dumps(allowed_by_rule, sort_keys=True)}. "
+                        "An ID appearing under another rule does not make it valid for this rule."
+                    )
                 trigger.rule_ref = refs.decode(trigger.rule_ref)
                 trigger.fact_ref = refs.decode(trigger.fact_ref)
             return result

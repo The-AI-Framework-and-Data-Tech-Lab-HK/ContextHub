@@ -80,6 +80,10 @@ class ContextBuilder:
                           if states else hit)
         return result
 
+    async def build(self, query, ctx, *, mode, max_chars, reader_prompt, as_of):
+        selection = await self.select(query, ctx, mode=mode, max_chars=max_chars)
+        return await self.result(selection, ctx)
+
     async def select(self, question, context, *, mode="auto", max_chars=None):
         purpose = answer_purpose(question) if mode == "auto" else mode
         if purpose not in ("answer", "policy", "history"):

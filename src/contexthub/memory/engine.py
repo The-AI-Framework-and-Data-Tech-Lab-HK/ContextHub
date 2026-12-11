@@ -8,10 +8,10 @@ from .storage import SCOPE
 
 
 class MemoryEngine:
-    def __init__(self, pipeline, *, context_selector=None):
+    def __init__(self, pipeline, *, context_selector=None, context_builder=ContextBuilder):
         self.pipeline = pipeline
         self.store = pipeline.store
-        self.contexts = ContextBuilder(self.store, pipeline.retriever, selector=context_selector)
+        self.contexts = context_builder(self.store, pipeline.retriever, selector=context_selector)
         self.code_version = pipeline.code_version
         self._resources = None
 
@@ -40,15 +40,13 @@ class MemoryEngine:
                 memory_refs=[f"{uid}:{version}" for uid, version in refs],
             )
 
-    async def context(self, scope, query, *, mode="auto", max_chars=None):
+    async def context(self, scope, query, *, mode="auto", max_chars=None, reader_prompt=None, as_of=None):
         async with self.store.lease(scope):
             sequence = await self.store.latest_session(scope)
             await self._require_complete(scope, sequence)
             context = CallContext(self.store, scope, sequence, self.code_version)
-            selection = await self.contexts.select(
-                query, context, mode=mode, max_chars=max_chars
-            )
-            return await self.contexts.result(selection, context)
+            return await self.contexts.build(query, context, mode=mode, max_chars=max_chars,
+                                             reader_prompt=reader_prompt, as_of=as_of)
 
     async def _require_complete(self, scope, sequence):
         if not sequence:

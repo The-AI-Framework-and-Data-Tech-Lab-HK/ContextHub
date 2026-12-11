@@ -1,0 +1,64 @@
+{
+  "release": "formal-set-v1.16",
+  "retrieved_at": "2026-10-26",
+  "paper": "https://arxiv.org/html/2610.25373v1",
+  "data_source": "https://anonymous.4open.science/r/DeriveMem-67C6/",
+  "evaluator_source": "https://anonymous.4open.science/r/DerivEval-6799/",
+  "sha256": {
+    "deriveval_src": "8f9c69a685740939479b4a849fc6449dd42d71ff2eec8f4c88045912d04731f9",
+    "deriveval_presets": "21d4a244ba3d02e64bb6fe653afb99403c3082d84011281ee3583c0487db94c7",
+    "derivemem_benchmark": "c3ba5f028f1862f69510e058c24bc0f6d0863d5b15c498f51bd10cf020ccf48e"
+  },
+  "world_files": {
+    "eduops_w1": {
+      "chronicle.jsonl": "c92930add6675811ac1c239dbaa18801fa74bc86b02039da8bda4043d42e4ad1",
+      "queries.jsonl": "bdd24b5f0e801e42d6699c1856f8e1bc4bf34a13b6b12b0352aa3587412d1ddc",
+      "gold.json": "3b8e62737c199cfb12c4a3e562c94b6b26bf6494ad6c09a6012864ad52729b54"
+    },
+    "eduops_w2": {
+      "chronicle.jsonl": "33ae45e2b0edf09f0e9b02ffefaacfb0347fda150777afa296e5c0284b043aae",
+      "queries.jsonl": "a0f4c6a82f8ac9b8e9f7d002b851d97e492a11f50dfad419a4ae5e6bbc43930c",
+      "gold.json": "6a6f783f6602d2eee7ef9798ae3ad8308beef1fdd25db9e502ce713e1c98f496"
+    },
+    "eduops_w3": {
+      "chronicle.jsonl": "82cba799d104e3490c27107f346d899dd7319ba41c1eb8d1586ca63116cae3cc",
+      "queries.jsonl": "c0cf60283933f9b343611d5233b841796b7e9c091258daf2a8051cb0dc2affca",
+      "gold.json": "45c4a7d1aee052f9637a1c309e1f09585800fdd43852ea89273f17e8eb605970"
+    },
+    "shopops_w1": {
+      "chronicle.jsonl": "84fcffa5f7fae6e7921f24712dbe5a951e0b0cafdbef6ceeef3d04465fdb1764",
+      "queries.jsonl": "38075945032c9c1313ffc85b54379423e95798132eea377fa8bdc9fb94fe7363",
+      "gold.json": "f701f2a6db2876b2385ce3e838c48132952ad12af5f25d03ae7b670e4e1d6510"
+    },
+    "shopops_w2": {
+      "chronicle.jsonl": "41f98d3789b22f2a8473ed81d6049426023fda39107eac6dbba345ec883a25a9",
+      "queries.jsonl": "2d96c43d7364662ce33e2efb869edd34d60f6eda281abc922b431de97a4223b1",
+      "gold.json": "5a5ec923b44a3f35cf1fd6ac49ee4cbcbdd92b5711b61b75cb7c211a68d02782"
+    },
+    "shopops_w3": {
+      "chronicle.jsonl": "6cf363dbd34baf1bc2a43efcb0d7df2677cb1d675bdd2c66ff5a22f7da43c049",
+      "queries.jsonl": "a812012f5eef9a826936accc747f8d5ff4a736a99eeff5cc1db3bb6cee489639",
+      "gold.json": "087b76bc628994c1c51e679d9b2382966cf095cff72b1a64b263d1434ec14f30"
+    },
+    "tripops_w1": {
+      "chronicle.jsonl": "980be551235dd031581104ff3fa6f8b70c9e56d1ac458abadbf51003a72e4808",
+      "queries.jsonl": "28f5bafe192cb69753cf908c29e9cd730448d82ba0f2690ccb35526584bee975",
+      "gold.json": "77c2330b75317d1468a7974bf96518d23c232fd63c52c802cbd88bcd568631d0"
+    },
+    "tripops_w2": {
+      "chronicle.jsonl": "de72bfc76046587418b99f7a1689034f132832a289fdd9a540ae1992fd7e6fb3",
+      "queries.jsonl": "07fb695010bd267d89469072d0179857fe4ee9123cb9a2d167c8a741014fa371",
+      "gold.json": "9ec80c63f263a9cf7fefa9625e89fb19aed5396ee403ddbaa1fd77901bfefd9b"
+    },
+    "tripops_w3": {
+      "chronicle.jsonl": "70fc8400f741bec4aa84c03c4777db0f190f95b7b5658a299578de1bba81f274",
+      "queries.jsonl": "344b8f9d1ef6ac30b95bbcb1ec28827e832791424a728f23443c95f5863c0539",
+      "gold.json": "a07c2871973f89e5d9736552c7a8c0f8ded026929c430838a50c6a16e3d2c868"
+    },
+    "tripops_w4": {
+      "chronicle.jsonl": "071574e82602b54d210fe0401adff51e6d99898488e4d28cccc3ac4c4d8cfcf4",
+      "queries.jsonl": "ea74d880d8d4e1158f0be051170df9d928fe3e40a5924bc9b31de6da035eac47",
+      "gold.json": "17f97da223fa70a5fcb318537fb6618b698df35596686823903f62162626a08b"
+    }
+  }
+}

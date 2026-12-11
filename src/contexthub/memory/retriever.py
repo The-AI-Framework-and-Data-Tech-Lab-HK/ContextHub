@@ -12,6 +12,7 @@ from .storage import SCOPE
 
 # Deliberately loose P1-only cutoff; review against future recall/cost evidence.
 P1_MIN_SIMILARITY = 0.15
+HISTORY_ELIGIBILITY = "accepted AND NOT invalidated AND status<>'deleted' AND type IN ('fact','rule')"
 
 
 @dataclass(frozen=True)
@@ -92,6 +93,13 @@ def entity_pattern(entity):
     return re.compile(r"(?<!\w)" + re.escape(entity) + r"(?!\w)")
 
 
+def lexical_query(config_param, text_param):
+    """Match any informative query lexeme using the configured PostgreSQL dictionary."""
+    return (f"to_tsquery({config_param}::regconfig,coalesce((SELECT string_agg(quote_literal(w),' | ') "
+            f"FROM unnest(tsvector_to_array(to_tsvector({config_param}::regconfig,{text_param}))) AS w "
+            "WHERE w <> 'user'),''))")
+
+
 def allowed_cte(purpose, *, history_candidates=False):
     base = f"{SCOPE} AND created_in_session <= $4"
     current = f"SELECT DISTINCT ON(memory_id) * FROM memories WHERE {base} AND temporal_scope='current' ORDER BY memory_id,version DESC"
@@ -101,7 +109,7 @@ def allowed_cte(purpose, *, history_candidates=False):
     if purpose in ("answer", "policy", "p2"):
         return f"WITH latest AS MATERIALIZED ({current}), allowed AS MATERIALIZED (SELECT * FROM latest WHERE {usable})"
     if purpose == "history":
-        return f"WITH allowed AS MATERIALIZED (SELECT * FROM memories WHERE {base} AND accepted AND NOT invalidated AND status<>'deleted' AND type IN ('fact','rule'))"
+        return f"WITH allowed AS MATERIALIZED (SELECT * FROM memories WHERE {base} AND {HISTORY_ELIGIBILITY})"
     if purpose == "forget":
         return f"WITH allowed AS MATERIALIZED (SELECT * FROM memories WHERE {base} AND accepted AND status<>'deleted' AND type IN ('fact','rule'))"
     if purpose == "p1":
@@ -168,8 +176,9 @@ def fuse(text_rows, vector_rows, entity_rows, purpose, config, *, candidate_unio
 
 
 class Retriever:
-    def __init__(self, store, indexer, config):
+    def __init__(self, store, indexer, config, *, groups=None):
         self.store, self.indexer, self.config = store, indexer, config
+        self.groups = groups
 
     async def topic_rows(self, conn, cte, table, args, topics):
         """Best label pair per eligible version, before any top-k truncation."""
@@ -456,6 +465,19 @@ class Retriever:
         })
         return candidates
 
+    async def lookup_facts(self, entity, relation, context, *, purpose, limit):
+        """Rank facts about the grounded entity under the original query's visibility rules."""
+        vector = await self.indexer.query_vector(relation, context)
+        async with self.store.pool.acquire() as conn:
+            rows = await conn.fetch(
+                allowed_cte(purpose) + """
+                SELECT * FROM allowed
+                WHERE type='fact' AND entities && $5::text[] AND memory_embedding IS NOT NULL
+                ORDER BY memory_embedding <=> $6::vector, memory_id,version LIMIT $7""",
+                *context.trace.args, context.session_seq, normalize_entities([entity]), vector, limit,
+            )
+        return [SearchHit(dict(row), 0.0, ("entity_lookup",)) for row in rows]
+
     async def search(
         self,
         query,
@@ -537,7 +559,7 @@ class Retriever:
         # "the" is an English stop word; "user" is a generic subject in extracted
         # facts and must not make unrelated memories match the text query.
         # Filter query lexemes only, so existing document indexes remain usable.
-        tsquery = "to_tsquery($5::regconfig,coalesce((SELECT string_agg(quote_literal(w),' | ') FROM unnest(tsvector_to_array(to_tsvector($5::regconfig,$6))) AS w WHERE w <> 'user'),''))"
+        tsquery = lexical_query("$5", "$6")
         async with (
             self.store.pool.acquire() as conn,
             conn.transaction(isolation="repeatable_read", readonly=True),
@@ -608,6 +630,10 @@ class Retriever:
             else:
                 positions[key] = len(result)
                 result.append(SearchHit(dict(row), 0, ("topic",)))
+        if self.groups is not None and purpose in ("answer", "policy", "history"):
+            result = await self.groups.expand(
+                result, context, purpose, through_session, query, vector, for_selector=candidate_union,
+            )
         from .contracts import material
 
         await self.store.record(

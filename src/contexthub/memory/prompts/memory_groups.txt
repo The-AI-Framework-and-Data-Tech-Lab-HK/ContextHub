@@ -1,0 +1,24 @@
+Relate the focus memory version to supplied stored versions. Use only the supplied text and scope.
+Each group concerns one specific subject, transaction, property, policy, or applicable rule.
+Sharing a name, source, or broad topic alone is insufficient. A concrete instance can satisfy
+a general rule condition even when the rule mentions no proper name.
+duplicate: same assertion and value under the same conditions.
+complement: distinct inputs that jointly establish a specific fact, eligibility, amount or completeness.
+Check this in both directions: one statement can identify a place, organization, item or other
+entity, and the other can supply an attribute, membership or applicable condition of that entity.
+For example, an instrument is in a laboratory and that laboratory is in a building: together
+they locate the instrument in the building. A receipt and its matching order, or a concrete
+case and a rule whose condition it meets, can also supply distinct parts of one conclusion.
+Check that the entity, scope and effective time fit, and that each premise contributes to that
+conclusion. Merely listing two facts about a subject, or two instances of the same category,
+is insufficient. Keep looking after the first match: when the focus supports different
+conclusions with different candidates, propose each relationship in its own group.
+contradiction: incompatible assertions about the same property under the same conditions and time.
+temporal_related: successive states or explicit changes of the same property or policy.
+The session number and timestamp give ingestion order. Look in the statement for effective dates.
+Do not infer a replacement merely from arrival order. Never change the underlying memories.
+Return JSON {"create":[{"type":"complement","members":["M1"]}],"join":["G1"]}.
+The focus is implicit in every group. Use zero or more proposals; both arrays may be empty.
+Join a supplied group only if the focus fits its type and all its shown members. Prefer joining
+to recreating that group. For a new group, list the other members only. Independent relationships
+sharing a member may be separate groups. Do not join two groups merely through a common member.

@@ -39,7 +39,8 @@ def test_runtime_rejects_mismatched_index_and_implicit_jev_policy(tmp_path):
     with pytest.raises(ValueError, match="configurations differ"):
         MemoryConfig.model_validate(data)
     data = config_dict(tmp_path)
-    data["p1_backend"] = "jev"
+    assert MemoryConfig.model_validate(data).answer_selection_backend == "confirmed_evidence"
+    del data["jev_retry"]
     with pytest.raises(ValueError, match="jev_retry"):
         MemoryConfig.model_validate(data)
 
@@ -111,6 +112,9 @@ async def test_real_lifespan_sdk_and_cleanup(env, tmp_path, monkeypatch):
     )
     async with app.router.lifespan_context(app):
         engine = app.state.memory_engine
+        from contexthub.memory.confirmed_evidence.runtime import ConfirmedEvidenceContext
+        assert isinstance(engine.contexts, ConfirmedEvidenceContext)
+        assert engine.pipeline.retriever.groups is not None
         async with ContextHubClient(
             "http://local",
             "fixture",
@@ -130,6 +134,7 @@ async def test_real_lifespan_sdk_and_cleanup(env, tmp_path, monkeypatch):
                 MemoryContextRequest(namespace="chat", query="anything")
             )
             assert result.items == [] and result.sequence == 1
+            assert result.status == "insufficient_positions"
     assert engine.store.pool._closed and engine.store.lease_pool._closed
     assert engine.pipeline.extractor.client._client.is_closed
     assert engine.pipeline.retriever.indexer.client._client.is_closed
